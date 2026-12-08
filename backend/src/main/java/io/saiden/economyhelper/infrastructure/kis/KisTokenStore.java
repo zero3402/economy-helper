@@ -210,14 +210,15 @@ public class KisTokenStore {
      */
     public void invalidate(String failedToken) {
         Instant now = clock.instant();
-        Cached current = memory != null ? memory : readAny();
+        // Redis는 한 번만 읽는다 — 메모리 사본이 없을 때 같은 값을 두 번 읽던 것
+        Cached shared = readAny();
+        Cached current = memory != null ? memory : shared;
         if (current != null && !current.token().equals(failedToken)) {
             // 그사이 다른 요청·인스턴스가 갈아 끼웠다. 앞 토큰의 실패로 새 토큰을 지우지 않는다
             return;
         }
         // 메모리 사본만 보고 Redis를 지우면 안 된다 — 다른 인스턴스가 이미 버리고 새로 받아 둔 토큰일 수 있다.
         // 그때는 죽은 사본만 버리고 공유된 새 토큰을 쓴다(도장도 찍지 않는다 — 막을 이유가 없다)
-        Cached shared = readAny();
         if (shared != null && !shared.token().equals(failedToken)) {
             memory = null;
             return;

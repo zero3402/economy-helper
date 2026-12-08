@@ -260,17 +260,15 @@ public class StockListings {
             if (wanted.length() < MIN_PARTIAL_LENGTH) {
                 return exact(query);
             }
-            List<Listing> exact = new ArrayList<>();
-            List<Listing> containing = new ArrayList<>();
-            List<String> tokens = tokens(wanted);
-            for (Entry entry : entries) {
-                if (entry.normalizedName().equals(wanted)) {
-                    exact.add(entry.listing());
-                } else if (containsAll(entry.normalizedName(), tokens)) {
-                    containing.add(entry.listing());
-                }
+            // 이름이 딱 맞는 상장이 있으면 그것이 답이다 — byName이 이미 시총 1위를 쥐고 있어 4천 건을 훑지 않는다
+            Listing exact = byName.get(wanted);
+            if (exact != null) {
+                return Optional.of(exact);
             }
-            return (exact.isEmpty() ? containing : exact).stream()
+            List<String> tokens = tokens(wanted);
+            return entries.stream()
+                    .filter(entry -> containsAll(entry.normalizedName(), tokens))
+                    .map(Entry::listing)
                     .max(Comparator.comparingLong(Listing::marketCap));
         }
     }

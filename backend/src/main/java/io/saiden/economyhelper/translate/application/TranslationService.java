@@ -89,13 +89,19 @@ public class TranslationService {
      */
     private void putAll(List<TranslationRequest> misses, List<Translation> fresh,
                         Map<String, Translation> into) {
+        List<Integer> toCache = new ArrayList<>();
         for (int i = 0; i < misses.size(); i++) {
             Translation translation = fresh.get(i);
             into.put(misses.get(i).key(), translation);
             if (translation.translated()) {
-                cache.put(misses.get(i).key(), translation);
+                toCache.add(i);
             }
         }
+        // 읽기처럼 쓰기도 겹친다 — 브리핑 한 번이 Redis 왕복 열 번을 차례로 기다리던 것
+        Concurrently.map(toCache, i -> {
+            cache.put(misses.get(i).key(), fresh.get(i));
+            return Boolean.TRUE;
+        });
     }
 
 }
