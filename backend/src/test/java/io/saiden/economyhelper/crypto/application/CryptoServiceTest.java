@@ -598,9 +598,30 @@ class CryptoServiceTest {
                 .extracting(CryptoQuote::market).containsExactly("KRW-BTC");
     }
 
+    @Test
+    @DisplayName("새 목록에도 그 마켓이 그대로면 다시 묻지 않고 장애로 던진다 — 세지 않는 404를 되풀이하면 호출마다 목록을 다시 읽는다")
+    void treatsA404ForAStillListedMarketAsAFailure() {
+        RecordingApi api = new RecordingApi() {
+            @Override
+            public void forgetMarkets() {
+            }
+
+            @Override
+            public List<UpbitTicker> tickers(List<String> markets) {
+                if (!tickerCalls.isEmpty() || markets.isEmpty()) {
+                    return super.tickers(markets);
+                }
+                throw new UpbitClient.UnknownMarket("Code not found", null);
+            }
+        };
+
+        assertThat(cryptoService(api).quotesOf(List.of("KRW-BTC"))).as("브리핑은 그 칸을 비우고 나간다").isEmpty();
+        assertThat(api.tickerCalls).as("새 목록에도 있으니 다시 묻지 않는다").isEmpty();
+    }
+
     /** HTTP 계약은 {@link io.saiden.economyhelper.crypto.adapter.out.upbit.UpbitApiTest}가 본다. 여기서는 해석 규칙만 본다. */
     private static class RecordingApi extends UpbitApi {
-        private final List<List<String>> tickerCalls = new ArrayList<>();
+        final List<List<String>> tickerCalls = new ArrayList<>();
 
         RecordingApi() {
             super(RestClient.builder(), TestProperties.offline());

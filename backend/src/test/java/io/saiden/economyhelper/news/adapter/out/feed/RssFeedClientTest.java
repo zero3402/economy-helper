@@ -129,6 +129,20 @@ class RssFeedClientTest {
     }
 
     @Test
+    @DisplayName("항목은 있는데 하나도 못 읽었으면 빈 목록이 아니라 실패다 — 매체가 날짜 모양을 바꾸면 소리 없이 사라졌다")
+    void failsWhenNoEntryIsReadable() {
+        String xml = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <rss version="2.0"><channel><title>t</title><link>https://x</link>
+                <item><title>시간대 없음</title><link>https://x/b</link>
+                <pubDate>2026-08-14 07:54:20</pubDate></item>
+                </channel></rss>""";
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.parse(NewsSource.CNBC, xml))
+                .isInstanceOf(FeedParseException.class);
+    }
+
+    @Test
     @DisplayName("본문의 「&lt;」는 태그가 아니다 — 풀고 나서 태그를 지우던 순서가 「rates < 5% while CPI > 3%」를 「rates 3%」로 먹었다")
     void keepsALiteralLessThanSign() {
         assertThat(RssFeedClient.clean("rates &lt; 5% while CPI &gt; 3%")).isEqualTo("rates < 5% while CPI > 3%");

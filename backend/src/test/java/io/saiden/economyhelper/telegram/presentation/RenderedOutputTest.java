@@ -341,7 +341,7 @@ class RenderedOutputTest {
         cases.put("weather/not-found", WeatherFormatter.notFound("없는지명"));
         cases.put("weather/needs-place", WeatherFormatter.needsPlace());
         cases.put("weather/unreadable-date", WeatherFormatter.unreadableDate());
-        cases.put("weather/too-far-ahead", WeatherFormatter.tooFarAhead());
+        cases.put("weather/too-far-ahead", WeatherFormatter.tooFarAhead(java.time.LocalDate.of(2026, 9, 3)));
         cases.put("weather/unavailable", WeatherFormatter.unavailable());
 
         // --- 안내 -----------------------------------------------------------

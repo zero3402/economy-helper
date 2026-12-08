@@ -421,7 +421,8 @@ public class CryptoService {
     /**
      * 시세 묶음 — 업비트가 모르는 마켓 하나가 묶음 전체를 404로 죽이면({@link UpbitClient.UnknownMarket})
      * 마켓 목록 캐시를 버리고 <b>한 번만</b> 다시 묻는다. 목록 캐시(6시간) 안에 상장폐지된 코인이 남아 있으면
-     * 브리핑의 코인 칸이 통째로 빠졌다. 새 목록에도 그대로 있으면 다시 묻지 않는다 — 같은 404를 되풀이할 뿐이다.
+     * 브리핑의 코인 칸이 통째로 빠졌다. 새 목록에도 그대로 있으면 다시 묻지 않고 장애로 던진다 — 같은 404를 되풀이할
+     * 뿐이고, 브레이커가 세야 호출마다 목록을 다시 읽는 일이 멈춘다.
      */
     private List<UpbitTicker> tickersOf(List<String> codes) {
         try {
@@ -431,7 +432,9 @@ public class CryptoService {
             Set<String> listed = byCode(upbit.krwMarkets()).keySet();
             List<String> stillListed = codes.stream().filter(listed::contains).toList();
             if (stillListed.size() == codes.size()) {
-                throw e;
+                // 새 목록에도 다 있다 — 목록이 낡은 것이 아니라 업비트 쪽 사정이다. 장애로 올려 브레이커가 세게 한다.
+                // UnknownMarket 그대로 던지면 브레이커가 안 세어 호출마다 목록 캐시를 버리고 다시 읽는 일이 멈추지 않는다
+                throw new IllegalStateException("업비트가 목록에 있는 마켓의 시세를 404로 거절했습니다: " + codes, e);
             }
             log.warn("[crypto] 업비트 목록에서 사라진 마켓을 빼고 다시 묻습니다: {} → {}", codes, stillListed);
             return stillListed.isEmpty() ? List.of() : upbit.tickers(stillListed);
@@ -449,7 +452,7 @@ public class CryptoService {
     /**
      * <b>찾을 길이 장애로 막혔다</b> — 「그런 코인이 없다」가 아니다.
      *
-     * <p>{@link #quote}만 던진다. 웹훅이 이것을 받아 「잠시 후 다시」로 답한다({@code StockService.Unavailable}과
+     * <p>{@link #quote}만 던진다. 웹훅이 이것을 받아 「잠시 후 다시」로 답한다({@code stock.application.Unavailable}과
      * 같은 자리다).
      */
     public static final class Unavailable extends Outage {

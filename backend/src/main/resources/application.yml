@@ -697,11 +697,14 @@ resilience4j:
       #    장애도 따로 온다.
       # ⚠️ ignoreExceptions는 configs.default의 것을 **덮으므로** 둘을 다시 적는다.
       #    Unsupported는 없다 — 그건 미국 시세 경로가 「KIS가 모르는 심볼」에 쓰는 타입이다
+      #    OverRateLimit(재시도까지 쓴 EGW00201)도 세지 않는다 — 반쪽 전망을 담지 않으려 던지는 것인데(ADR-0001 「반쪽 전망」),
+      #    세면 브리핑처럼 KIS가 몰릴 때 브레이커가 열려 나머지 종목의 전망 줄까지 60초 동안 빠진다
       kisOutlook:
         baseConfig: default
         ignoreExceptions:
           - io.github.resilience4j.ratelimiter.RequestNotPermitted
           - io.saiden.economyhelper.infrastructure.kis.KisThrottle$Congested
+          - io.saiden.economyhelper.infrastructure.kis.KisCall$OverRateLimit
       # ⚠️ Polygon도 제 브레이커를 쓴다 — 배당은 보충이라 그 실패가 미국 시세나 목표가를
       #    끊으면 안 된다. fmpOutlook을 fmp에서 가른 것과 같은 자리다.
       # ⚠️ ignoreExceptions를 적으면 configs.default의 것을 **덮으므로** RequestNotPermitted를

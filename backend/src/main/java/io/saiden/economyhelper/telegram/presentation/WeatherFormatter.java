@@ -16,6 +16,7 @@ import io.saiden.economyhelper.weather.domain.SkyCondition;
 import io.saiden.economyhelper.weather.domain.Weather;
 import io.saiden.economyhelper.weather.domain.WeatherPeriod;
 import io.saiden.economyhelper.weather.domain.WeatherSource;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Objects;
@@ -275,9 +276,9 @@ public final class WeatherFormatter {
     }
 
     /** 예보가 닿지 않는 날. <b>며칠까지 되는지를 함께 말한다</b> — 빈손만 주면 고장으로 보인다. */
-    public static String tooFarAhead() {
+    public static String tooFarAhead(LocalDate lastForecastDay) {
         return head(Command.WEATHER)
-                + "날씨 예보는 오늘부터 " + WeatherPeriod.MAX_FORECAST_DAYS + "일까지만 볼 수 있습니다.";
+                + "날씨 예보는 " + MessageLayout.DATE.format(lastForecastDay) + "까지만 볼 수 있습니다.";
     }
 
     public static String unavailable() {

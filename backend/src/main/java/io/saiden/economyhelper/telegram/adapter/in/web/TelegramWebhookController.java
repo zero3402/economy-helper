@@ -492,7 +492,7 @@ public class TelegramWebhookController {
             case NO_PLACE -> WeatherFormatter.needsPlace();
             case NOT_FOUND -> WeatherFormatter.notFound(query);
             case UNREADABLE_DATE -> WeatherFormatter.unreadableDate();
-            case TOO_FAR_AHEAD -> WeatherFormatter.tooFarAhead();
+            case TOO_FAR_AHEAD -> WeatherFormatter.tooFarAhead(found.lastForecastDay());
             case UNAVAILABLE -> WeatherFormatter.unavailable();
         });
     }

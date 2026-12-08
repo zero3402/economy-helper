@@ -59,6 +59,11 @@ public class RssFeedClient implements FeedClient {
                 articles.add(article);
             }
         }
+        // ⚠️ 항목은 있는데 하나도 못 읽었으면 빈 목록이 아니라 실패다 — 매체가 날짜 모양을 바꾸면 전 항목이 빠지는데,
+        //    빈 목록은 「그 매체 오늘 기사 없음」으로 읽혀 소리 없이 사라지고 다 그러면 「찾지 못했습니다」가 나간다
+        if (!entries.isEmpty() && articles.isEmpty()) {
+            throw new FeedParseException(source, "항목 " + entries.size() + "건을 하나도 읽지 못했습니다(날짜·제목·링크)", null);
+        }
         return List.copyOf(articles);
     }
 

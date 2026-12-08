@@ -158,7 +158,7 @@ public class WeatherFacade {
         WeatherPeriod period = periodOf(today, resolved).endingBy(calendar.lastForecastDay());
         if (period.startsAfter(calendar.lastForecastDay())) {
             // 빈손으로 두지 않고 며칠까지 되는지 밝힌다
-            return Lookup.tooFarAhead();
+            return Lookup.tooFarAhead(calendar.lastForecastDay());
         }
         return weatherService.forecast(place, period, today)
                 .map(weather -> Lookup.found(List.of(weather)))
@@ -288,10 +288,17 @@ public class WeatherFacade {
      *
      * <p>여섯으로 가르는 이유는 사용자가 할 일이 다르기 때문이다 — 지역을 못 찾은 것은 검색어를
      * 고쳐야 하고, 너무 먼 미래는 고쳐도 안 되며, 조회 실패는 잠시 뒤 다시 치면 된다.
+     *
+     * @param lastForecastDay 예보가 닿는 마지막 날 — {@link Reason#TOO_FAR_AHEAD}일 때만 있다. KST 새벽에는 UTC 상한 때문에
+     *                        하루 짧아지므로 문구가 고정된 날수가 아니라 이 날짜를 말한다
      */
-    public record Lookup(List<Weather> places, Reason reason) {
+    public record Lookup(List<Weather> places, Reason reason, LocalDate lastForecastDay) {
 
         public enum Reason { FOUND, NO_PLACE, NOT_FOUND, UNREADABLE_DATE, TOO_FAR_AHEAD, UNAVAILABLE }
+
+        public Lookup(List<Weather> places, Reason reason) {
+            this(places, reason, null);
+        }
 
         /** 날짜를 적었는데 펼 수 없었다 — 조용히 오늘로 만들지 않는다. */
         static Lookup unreadableDate() {
@@ -311,8 +318,8 @@ public class WeatherFacade {
             return new Lookup(List.of(), Reason.NOT_FOUND);
         }
 
-        static Lookup tooFarAhead() {
-            return new Lookup(List.of(), Reason.TOO_FAR_AHEAD);
+        static Lookup tooFarAhead(LocalDate lastForecastDay) {
+            return new Lookup(List.of(), Reason.TOO_FAR_AHEAD, lastForecastDay);
         }
 
         static Lookup unavailable() {

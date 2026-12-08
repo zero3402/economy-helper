@@ -267,7 +267,9 @@ class WeatherFacadeTest {
                 "서울특별시", "KR", null, null, null, 15, null, null, null, null)), geocoder,
                 new WeatherService(List.of(client), dawn, TestWeather.noHourly()));
 
-        assertThat(facade.search("15일 뒤 서울").reason()).isEqualTo(WeatherFacade.Lookup.Reason.TOO_FAR_AHEAD);
+        WeatherFacade.Lookup lookup = facade.search("15일 뒤 서울");
+        assertThat(lookup.reason()).isEqualTo(WeatherFacade.Lookup.Reason.TOO_FAR_AHEAD);
+        assertThat(lookup.lastForecastDay()).as("문구가 고정된 「16일」이 아니라 이날을 말한다").isEqualTo(LocalDate.of(2026, 9, 3));
         assertThat(client.asked).as("상한 너머를 출처에 묻지 않는다").isEmpty();
     }
 
