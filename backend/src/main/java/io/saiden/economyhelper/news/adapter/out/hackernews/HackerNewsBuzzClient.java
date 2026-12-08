@@ -30,7 +30,6 @@ public class HackerNewsBuzzClient implements ArticleBuzz {
 
     private static final Logger log = LoggerFactory.getLogger(HackerNewsBuzzClient.class);
 
-
     private final HackerNewsApi api;
     private final Duration window;
 

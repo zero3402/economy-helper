@@ -1,5 +1,8 @@
 package io.saiden.economyhelper.stock.adapter.out.kis;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.SEOUL;
+import static io.saiden.economyhelper.shared.domain.Calendars.COMPACT_DATE;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -7,6 +10,7 @@ import io.saiden.economyhelper.config.CacheNames;
 import io.saiden.economyhelper.infrastructure.kis.KisCall;
 import io.saiden.economyhelper.infrastructure.kis.KisHeaders;
 import io.saiden.economyhelper.infrastructure.kis.KisResponse;
+import io.saiden.economyhelper.shared.domain.Calendars;
 import io.saiden.economyhelper.shared.domain.Price;
 import io.saiden.economyhelper.shared.support.Fetched;
 import io.saiden.economyhelper.stock.application.port.out.DomesticOutlookClient;
@@ -15,7 +19,6 @@ import io.saiden.economyhelper.stock.domain.StockOutlook;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
@@ -143,16 +146,8 @@ public class KisDomesticOutlookClient implements DomesticOutlookClient {
     /** 배당 기준일을 앞으로 며칠까지 볼지 — 기준일은 두어 주 전에 잡히므로 넉넉하다. */
     private static final int DIVIDEND_LOOKAHEAD_DAYS = 180;
 
-    /** 배당 날짜를 자르는 달력 — 예탁원이 주는 것은 KRX 거래일이다. */
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-
     /**
-     * {@code record_date}의 모양. {@code BASIC_ISO_DATE}는 <b>STRICT</b>라 {@code 20260231}을 거절한다.
-     */
-    private static final DateTimeFormatter COMPACT = DateTimeFormatter.BASIC_ISO_DATE;
-
-    /**
-     * {@code divi_pay_dt}의 모양 — <b>한 행 안에서 {@code record_date}와 다르다.</b>
+     * {@code divi_pay_dt}의 모양 — <b>한 행 안에서 {@code record_date}({@code Calendars.COMPACT_DATE})와 다르다.</b>
      *
      * <p>⚠️ <b>{@code uuuu}와 STRICT</b>(docs/design.md 4.8) — SMART면 {@code 2026/02/31}이
      * 조용히 2026-02-28이 되고, 같은 행의 {@code record_date}(STRICT)와 판정이 갈린다.
@@ -223,15 +218,14 @@ public class KisDomesticOutlookClient implements DomesticOutlookClient {
                 .queryParam("CTS", "")
                 .queryParam("GB1", "0")   // 배당 전체 — 결산·중간을 가르지 않는다
                 .queryParam("F_DT", today.minusDays(DIVIDEND_LOOKBACK_DAYS)
-                        .format(DateTimeFormatter.BASIC_ISO_DATE))
+                        .format(Calendars.COMPACT_DATE))
                 .queryParam("T_DT", today.plusDays(DIVIDEND_LOOKAHEAD_DAYS)
-                        .format(DateTimeFormatter.BASIC_ISO_DATE))
+                        .format(Calendars.COMPACT_DATE))
                 .queryParam("SHT_CD", code)
                 .queryParam("HIGH_GB", "")
                 .build());
         return Dividend.nextOf(dividendRowsOf(response), today);
     }
-
 
     /**
      * 실패한 다리의 <b>예외를 그대로</b> 올린다 — 감싸지 않는다.
@@ -269,7 +263,6 @@ public class KisDomesticOutlookClient implements DomesticOutlookClient {
         }
     }
 
-
     private static List<InvestOpinions.Opinion> rowsOf(Opinions response) {
         if (response.output() == null) {
             return List.of();
@@ -288,7 +281,7 @@ public class KisDomesticOutlookClient implements DomesticOutlookClient {
         return response.output1().stream()
                 .filter(Objects::nonNull)
                 .map(row -> Dividend.row(
-                        date(row.recordDate(), COMPACT, "record_date"),
+                        date(row.recordDate(), COMPACT_DATE, "record_date"),
                         date(row.payDate(), SLASHED, "divi_pay_dt"),
                         number(row.amount())))
                 .toList();

@@ -1,5 +1,7 @@
 package io.saiden.economyhelper.infrastructure.kis;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.SEOUL;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.saiden.economyhelper.config.EconomyHelperProperties.Kis;
@@ -8,7 +10,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.List;
@@ -71,7 +72,6 @@ public class KisTokenStore {
     private static final String LOCK_KEY = "kis:token:issuing";
 
     private static final String PATH = "/oauth2/tokenP";
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     /**
      * ⚠️ <b>{@code uuuu}와 STRICT</b>(docs/design.md 4.8). SMART면 틀린 날짜가 조용히
      * 고쳐져 <b>죽은 토큰을 살았다고 볼 수 있다</b>. STRICT면 던지고 {@code expiryOf}가 1시간으로
@@ -157,7 +157,6 @@ public class KisTokenStore {
         this.clock = clock;
         this.throttle = throttle;
     }
-
 
     /**
      * @return 아직 유효한 접근토큰

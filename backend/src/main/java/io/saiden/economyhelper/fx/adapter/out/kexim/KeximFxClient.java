@@ -1,5 +1,8 @@
 package io.saiden.economyhelper.fx.adapter.out.kexim;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.COMPACT_DATE;
+import static io.saiden.economyhelper.shared.domain.Calendars.SEOUL;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -17,9 +20,6 @@ import io.saiden.economyhelper.shared.support.Permit;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.format.ResolverStyle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.Cacheable;
@@ -60,10 +60,6 @@ import org.springframework.web.client.RestClient;
 public class KeximFxClient implements FxRateClient {
 
     private static final Logger log = LoggerFactory.getLogger(KeximFxClient.class);
-
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    private static final DateTimeFormatter SEARCH_DATE = DateTimeFormatter.ofPattern("uuuuMMdd")
-            .withResolverStyle(ResolverStyle.STRICT);
 
     /** 환율 조회 코드. AP02는 대출금리, AP03은 국제금리다. */
     private static final String EXCHANGE_RATE = "AP01";
@@ -183,7 +179,7 @@ public class KeximFxClient implements FxRateClient {
         };
         // searchdate와 result만 남긴다. URL을 찍으면 authkey가 로그에 남는다
         throw new IllegalStateException(
-                "수출입은행 조회 실패 (searchdate=" + date.format(SEARCH_DATE)
+                "수출입은행 조회 실패 (searchdate=" + date.format(COMPACT_DATE)
                         + ", result=" + result + "): " + reason);
     }
 
@@ -194,7 +190,7 @@ public class KeximFxClient implements FxRateClient {
      * 이 API는 authkey가 URL에 실려 있다 — 그대로 로그에 올라가면 키가 유출된다.
      */
     private Rate[] request(LocalDate date) {
-        String searchDate = date.format(SEARCH_DATE);
+        String searchDate = date.format(COMPACT_DATE);
         Permit.acquire(limiter);
         try {
             return restClient.get()

@@ -34,7 +34,6 @@ import org.springframework.web.client.RestClient;
 @Component
 public class StockPriceApi {
 
-
     private static final String PATH = "/1160100/service/GetStockSecuritiesInfoService/getStockPriceInfo";
 
     private final RestClient restClient;

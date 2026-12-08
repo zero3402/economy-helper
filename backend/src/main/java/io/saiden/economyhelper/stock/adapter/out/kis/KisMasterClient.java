@@ -73,7 +73,6 @@ public class KisMasterClient implements ListingSource {
     private static final int MARKET_CAP_FROM_END = 15;
     private static final int MARKET_CAP_LENGTH = 9;
 
-
     private final RestClient restClient;
 
     public KisMasterClient(RestClient.Builder builder, EconomyHelperProperties properties) {

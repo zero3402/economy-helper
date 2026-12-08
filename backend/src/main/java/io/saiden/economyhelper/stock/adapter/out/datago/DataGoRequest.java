@@ -1,17 +1,19 @@
 package io.saiden.economyhelper.stock.adapter.out.datago;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.COMPACT_DATE;
+import static io.saiden.economyhelper.shared.domain.Calendars.SEOUL;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.github.resilience4j.ratelimiter.RateLimiter;
 import io.github.resilience4j.ratelimiter.RateLimiterRegistry;
+import io.saiden.economyhelper.shared.domain.Calendars;
 import io.saiden.economyhelper.shared.support.Permit;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.format.ResolverStyle;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -51,10 +53,6 @@ final class DataGoRequest {
     /** 한 번에 받아올 최대 건수. {@code 삼성}이 26건·{@code 코스피}가 32건이라 100이면 넉넉하다. */
     private static final int PAGE_SIZE = 100;
 
-    /** 패키지가 함께 쓴다 — {@code DataGoStockClient}가 종가일을 옮길 때도 이 둘이다. */
-    static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    static final DateTimeFormatter BAS_DT = DateTimeFormatter.ofPattern("uuuuMMdd")
-            .withResolverStyle(ResolverStyle.STRICT);
 
     /** 에러 봉투의 사유 칸. 정상 봉투({@code response})와 모양이 달라 레코드로 안 읽고 글자로 찾는다. */
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -132,9 +130,9 @@ final class DataGoRequest {
             return;
         }
         String reason = header.resultCode() + " " + header.resultMsg();
-        log.warn("[{}] {} 응답이 정상이 아닙니다: {}", tag, date.format(BAS_DT), reason);
+        log.warn("[{}] {} 응답이 정상이 아닙니다: {}", tag, date.format(COMPACT_DATE), reason);
         throw new IllegalStateException(
-                "공공데이터포털 응답이 정상이 아닙니다 (basDt=" + date.format(BAS_DT) + ", " + reason + ")");
+                "공공데이터포털 응답이 정상이 아닙니다 (basDt=" + date.format(COMPACT_DATE) + ", " + reason + ")");
     }
 
     /** 응답 봉투 {@code {"response":{"header":{…},"body":{"items":{"item":[…]}}}}} — 필요한 줄기만. */
@@ -185,12 +183,12 @@ final class DataGoRequest {
             //    「키가 틀렸다」를 못 가른다. 본문의 errMsg가 그것을 말하므로 한 줄로 남긴다 —
             //    기상청 때 이 메시지를 인코딩 문제로 오독한 적이 있다. 본문에 키는 실리지 않는다
             String reason = e.getStatusCode().value() + " " + errorMessageOf(e.getResponseBodyAsString());
-            log.warn("[{}] {} 조회 실패: {}", tag, date.format(BAS_DT), reason);
+            log.warn("[{}] {} 조회 실패: {}", tag, date.format(COMPACT_DATE), reason);
             throw new IllegalStateException(
-                    "공공데이터포털 조회 실패 (basDt=" + date.format(BAS_DT) + ", " + reason + ")");
+                    "공공데이터포털 조회 실패 (basDt=" + date.format(COMPACT_DATE) + ", " + reason + ")");
         } catch (RuntimeException e) {
-            log.warn("[{}] {} 조회 실패: {}", tag, date.format(BAS_DT), e.getClass().getSimpleName());
-            throw new IllegalStateException("공공데이터포털 조회 실패 (basDt=" + date.format(BAS_DT) + ")");
+            log.warn("[{}] {} 조회 실패: {}", tag, date.format(COMPACT_DATE), e.getClass().getSimpleName());
+            throw new IllegalStateException("공공데이터포털 조회 실패 (basDt=" + date.format(COMPACT_DATE) + ")");
         }
     }
 
@@ -219,7 +217,7 @@ final class DataGoRequest {
                 + "&resultType=json"
                 + "&numOfRows=" + PAGE_SIZE
                 + "&pageNo=1"
-                + "&basDt=" + date.format(BAS_DT)
+                + "&basDt=" + date.format(COMPACT_DATE)
                 + "&" + filterParam + "=" + URLEncoder.encode(filterValue, StandardCharsets.UTF_8);
     }
 }

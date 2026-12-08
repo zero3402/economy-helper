@@ -1,9 +1,10 @@
 package io.saiden.economyhelper.stock.adapter.out.kis;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.NEW_YORK;
+
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
 /**
@@ -21,8 +22,6 @@ import java.time.ZonedDateTime;
  * 그 사이 {@code last}가 시간외 체결로 움직이는지는 확인하지 않았다(실측 없음).
  */
 final class UsSession {
-
-    static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
     private static final LocalTime OPEN = LocalTime.of(9, 30);
     private static final LocalTime CLOSE = LocalTime.of(16, 0);

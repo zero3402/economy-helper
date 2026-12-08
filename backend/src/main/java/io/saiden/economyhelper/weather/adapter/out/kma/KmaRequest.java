@@ -1,5 +1,7 @@
 package io.saiden.economyhelper.weather.adapter.out.kma;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.SEOUL;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.saiden.economyhelper.shared.support.FailureReason;
 import java.io.IOException;
@@ -7,7 +9,6 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.ZoneId;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,12 +48,6 @@ final class KmaRequest {
      * 호출부({@code KmaVillageApi})가 한 판 앞 발표로 한 번 더 묻는 근거라 타입을 따로 둔다.
      */
     private static final String NO_DATA = "03";
-
-    /**
-     * 남한의 시간대는 하나다. 발표시각도 이 달력으로 고른다 — <b>출처가 한국이다.</b>
-     * 패키지가 함께 쓴다({@code KmaVillageApi}·{@code KmaWeatherClient}).
-     */
-    static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private KmaRequest() {
     }

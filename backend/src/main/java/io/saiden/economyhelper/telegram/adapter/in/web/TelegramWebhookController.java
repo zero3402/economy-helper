@@ -130,7 +130,6 @@ public class TelegramWebhookController {
         }
     }
 
-
     @PostMapping("/webhook")
     public ResponseEntity<Void> onUpdate(
             @RequestHeader(value = "X-Telegram-Bot-Api-Secret-Token", required = false) String presentedSecret,

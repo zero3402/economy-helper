@@ -3,6 +3,7 @@ package io.saiden.economyhelper.weather.adapter.out.kma;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.saiden.economyhelper.config.CacheNames;
 import io.saiden.economyhelper.config.EconomyHelperProperties;
+import io.saiden.economyhelper.shared.domain.Calendars;
 import io.saiden.economyhelper.weather.application.port.out.WeatherClient;
 import io.saiden.economyhelper.weather.domain.GeoLocation;
 import io.saiden.economyhelper.weather.domain.Weather;
@@ -78,7 +79,7 @@ public class KmaWeatherClient implements WeatherClient {
         return configured
                 && place != null
                 // 남한의 시간대는 하나다 — 이것이 「국내인가」의 두 번째 열쇠다
-                && KmaRequest.SEOUL.equals(place.zone())
+                && Calendars.SEOUL.equals(place.zone())
                 && KmaGrid.of(place.latitude(), place.longitude()) != null
                 // ⚠️ 시작일도 본다. period.past()는 **끝**만 보므로 「어제~오늘」이 통과하는데,
                 //    단기예보에 지난 날짜가 없어 오늘 하나만 돌려주게 된다 — 물어본 어제가

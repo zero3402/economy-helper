@@ -31,7 +31,6 @@ import org.springframework.web.client.RestClient;
 @Component
 public class MarketIndexApi {
 
-
     private static final String PATH = "/1160100/service/GetMarketIndexInfoService/getStockMarketIndex";
 
     private final RestClient restClient;

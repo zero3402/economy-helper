@@ -1,5 +1,7 @@
 package io.saiden.economyhelper.telegram.presentation;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.SEOUL;
+
 import io.saiden.economyhelper.fx.domain.FxRate;
 import io.saiden.economyhelper.shared.domain.PercentChange;
 import io.saiden.economyhelper.telegram.adapter.in.web.Command;
@@ -8,7 +10,6 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 import java.text.NumberFormat;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.Locale;
@@ -40,9 +41,6 @@ public final class MessageLayout {
 
     private MessageLayout() {
     }
-
-    /** 시세는 "언제 값인지"가 값 자체만큼 중요하다. 사용자는 한국에 있으므로 KST로 보여준다. */
-    static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     /**
      * 날짜에는 <b>언제나 요일을 붙인다</b> — {@code 2026.08.17(월)}.

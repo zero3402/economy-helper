@@ -1,5 +1,7 @@
 package io.saiden.economyhelper.fx.adapter.out.frankfurter;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.SEOUL;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
@@ -16,7 +18,6 @@ import io.saiden.economyhelper.shared.domain.Price;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,7 +51,6 @@ import org.springframework.web.client.RestClient;
 @Component
 public class FrankfurterFxClient implements FxRateClient, FxDailyBarClient {
 
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final String USD = "USD";
     private static final String KRW = "KRW";
 

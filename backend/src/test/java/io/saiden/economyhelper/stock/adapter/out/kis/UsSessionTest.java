@@ -2,6 +2,7 @@ package io.saiden.economyhelper.stock.adapter.out.kis;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.saiden.economyhelper.shared.domain.Calendars;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +35,6 @@ class UsSessionTest {
     }
 
     private static Instant newYork(String localDateTime) {
-        return LocalDateTime.parse(localDateTime).atZone(UsSession.NEW_YORK).toInstant();
+        return LocalDateTime.parse(localDateTime).atZone(Calendars.NEW_YORK).toInstant();
     }
 }

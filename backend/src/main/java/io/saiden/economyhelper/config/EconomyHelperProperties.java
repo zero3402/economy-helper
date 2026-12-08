@@ -367,7 +367,6 @@ public record EconomyHelperProperties(
     /** 기동 때 종목 색인 데우기. 테스트는 꺼 둔다 — 실제 파일 호스트를 부르지 않게. */
     public record Warmup(@DefaultValue("true") boolean enabled) {}
 
-
     /**
      * 비밀값·방 번호의 앞뒤 공백을 다듬는다 — <b>여기 한 곳에서.</b> 붙여 넣은 값 끝의 개행이 토큰이면 경로에
      * {@code %0A}로 실려 텔레그램 발송이 전부 404, secret이면 비교가 어긋나 전부 403, KIS 앱키면 403

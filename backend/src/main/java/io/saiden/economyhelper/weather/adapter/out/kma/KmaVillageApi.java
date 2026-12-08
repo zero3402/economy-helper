@@ -3,6 +3,7 @@ package io.saiden.economyhelper.weather.adapter.out.kma;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.saiden.economyhelper.config.EconomyHelperProperties.Kma;
 import io.saiden.economyhelper.config.EconomyHelperProperties;
+import io.saiden.economyhelper.shared.domain.Calendars;
 import io.saiden.economyhelper.shared.support.FailureReason;
 import io.saiden.economyhelper.weather.domain.HalfDay;
 import io.saiden.economyhelper.weather.domain.SkyCondition;
@@ -84,7 +85,7 @@ class KmaVillageApi {
      * @throws IllegalStateException 조회 실패나 정상이 아닌 응답
      */
     List<VillageDay> days(KmaGrid grid, LocalDate from) {
-        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), KmaRequest.SEOUL);
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), Calendars.SEOUL);
         LocalDate today = now.toLocalDate();
         // 발표마다 축을 한 번만 세운다 — 이른 발표가 필요한지 묻는 것과 접는 것이 같이 쓴다
         LocalDateTime published = latestPublication(now);
@@ -156,7 +157,7 @@ class KmaVillageApi {
                 KmaRequest.uri(baseUrl, PATH, apiKey, Map.of(
                         "numOfRows", String.valueOf(PAGE_SIZE),
                         "pageNo", "1",
-                        "base_date", published.format(VillageBlock.BASE_DATE),
+                        "base_date", published.format(Calendars.COMPACT_DATE),
                         "base_time", published.format(VillageBlock.BASE_TIME),
                         "nx", String.valueOf(grid.nx()),
                         "ny", String.valueOf(grid.ny()))),

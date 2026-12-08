@@ -1,5 +1,8 @@
 package io.saiden.economyhelper.stock.adapter.out.datago;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.COMPACT_DATE;
+import static io.saiden.economyhelper.shared.domain.Calendars.SEOUL;
+
 import io.saiden.economyhelper.config.EconomyHelperProperties.Index;
 import io.saiden.economyhelper.shared.domain.PercentChange;
 import io.saiden.economyhelper.shared.domain.Price;
@@ -15,8 +18,6 @@ import io.saiden.economyhelper.stock.domain.StockSource;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -45,8 +46,6 @@ public class DataGoStockClient implements DomesticStockClient, StockNameSearch {
 
     // 기준일을 옮기는 시간대·형식은 패키지 공용({@code DataGoRequest})이다 — 여기 따로 두면
     // 한쪽만 고쳐지는 날이 온다
-    private static final ZoneId SEOUL = DataGoRequest.SEOUL;
-    private static final DateTimeFormatter BAS_DT = DataGoRequest.BAS_DT;
 
     private final StockPriceApi stocks;
     private final MarketIndexApi indices;
@@ -198,7 +197,7 @@ public class DataGoStockClient implements DomesticStockClient, StockNameSearch {
         if (basDt == null) {
             throw new IllegalStateException("공공데이터포털 응답에 기준일이 없습니다 — 어느 날의 종가인지 모릅니다");
         }
-        return LocalDate.parse(basDt, BAS_DT).atStartOfDay(SEOUL).toInstant();
+        return LocalDate.parse(basDt, COMPACT_DATE).atStartOfDay(SEOUL).toInstant();
     }
 
     /**

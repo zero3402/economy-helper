@@ -1,5 +1,8 @@
 package io.saiden.economyhelper.infrastructure.kis;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.COMPACT_DATE;
+import static io.saiden.economyhelper.shared.domain.Calendars.SEOUL;
+
 import io.saiden.economyhelper.config.EconomyHelperProperties.Kis;
 import io.saiden.economyhelper.config.EconomyHelperProperties;
 import java.nio.charset.StandardCharsets;
@@ -7,8 +10,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.format.ResolverStyle;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -28,10 +29,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 public class KisHeaders {
-
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    private static final DateTimeFormatter YYYYMMDD = DateTimeFormatter.ofPattern("uuuuMMdd")
-            .withResolverStyle(ResolverStyle.STRICT);
 
     private static final String OK = "0";
 
@@ -53,7 +50,6 @@ public class KisHeaders {
         this.appKey = kis.appKey();
         this.appSecret = kis.appSecret();
     }
-
 
     /**
      * <b>{@code custtype}이 빠지면 이유 없이 실패한다.</b> KIS 자체 예제도 무조건 넣는다 —
@@ -204,7 +200,7 @@ public class KisHeaders {
             return null;
         }
         try {
-            return LocalDate.parse(yyyymmdd.trim(), YYYYMMDD);
+            return LocalDate.parse(yyyymmdd.trim(), COMPACT_DATE);
         } catch (RuntimeException e) {
             return null;
         }
@@ -245,11 +241,11 @@ public class KisHeaders {
 
     /** KIS는 날짜를 {@code yyyyMMdd}로 받는다. 조회 기준은 그 지점의 달력인 KST다. */
     public static String today(Clock clock) {
-        return LocalDate.ofInstant(clock.instant(), SEOUL).format(YYYYMMDD);
+        return LocalDate.ofInstant(clock.instant(), SEOUL).format(COMPACT_DATE);
     }
 
     /** 며칠 전. 비영업일이 끼면 오늘만 물어서는 빈 배열이 온다. */
     public static String daysAgo(Clock clock, int days) {
-        return LocalDate.ofInstant(clock.instant(), SEOUL).minusDays(days).format(YYYYMMDD);
+        return LocalDate.ofInstant(clock.instant(), SEOUL).minusDays(days).format(COMPACT_DATE);
     }
 }

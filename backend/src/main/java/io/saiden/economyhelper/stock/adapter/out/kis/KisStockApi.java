@@ -1,5 +1,7 @@
 package io.saiden.economyhelper.stock.adapter.out.kis;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.SEOUL;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -13,6 +15,7 @@ import io.saiden.economyhelper.infrastructure.kis.KisCall;
 import io.saiden.economyhelper.infrastructure.kis.KisChartPrice;
 import io.saiden.economyhelper.infrastructure.kis.KisHeaders;
 import io.saiden.economyhelper.infrastructure.kis.KisResponse;
+import io.saiden.economyhelper.shared.domain.Calendars;
 import io.saiden.economyhelper.shared.domain.DailyBar;
 import io.saiden.economyhelper.shared.domain.DailySeries;
 import io.saiden.economyhelper.shared.domain.PercentChange;
@@ -96,9 +99,6 @@ public class KisStockApi implements DomesticStockClient, UsStockClient, StockDai
 
     /** 시세 응답의 일별 행({@code output2})을 차트 칸으로 옮기는 데만 쓴다 — {@link #seedSeries}. */
     private static final ObjectReader BAR_ROWS = new ObjectMapper().readerForListOf(Bar.class);
-
-    /** 국내 시장 달력 — 일봉 날짜가 KST다. */
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private static final String STOCK_PATH =
             "/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice";
@@ -497,7 +497,7 @@ public class KisStockApi implements DomesticStockClient, UsStockClient, StockDai
         Price price = require(quote == null ? null : quote.price(), "미국 지수 " + symbol.name());
         seedSeries("us:" + symbol.symbol(), response);
         // 일봉 날짜는 미국 날짜다 — 미국 달력의 오늘과 견준다
-        Basis basis = basisOf(response.latestDate(), UsSession.NEW_YORK);
+        Basis basis = basisOf(response.latestDate(), Calendars.NEW_YORK);
         return new StockQuote(symbol.name(), price, PercentChange.ofNullable(quote.changePercent()),
                 StockQuote.Money.NONE, StockQuote.Market.US, StockSource.KIS,
                 basis.at(), basis.live());

@@ -446,7 +446,6 @@ public class CryptoService {
                 Quote.of(ticker.tradePrice(), ticker.change()), Quote.FAILED);
     }
 
-
     /**
      * <b>찾을 길이 장애로 막혔다</b> — 「그런 코인이 없다」가 아니다.
      *

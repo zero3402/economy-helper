@@ -1,5 +1,7 @@
 package io.saiden.economyhelper.stock.adapter.out.polygon;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.NEW_YORK;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -16,7 +18,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -63,7 +64,6 @@ public class PolygonDividendClient implements UsDividendClient {
      * 배당 날짜를 자르는 달력 — <b>그 시장의 것</b>이다({@code FmpUsOutlookClient}와 같은 판단).
      * KST로 자르면 기준일 당일 아침에 그 줄이 사라진다.
      */
-    private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
     private final RestClient restClient;
     private final String baseUrl;

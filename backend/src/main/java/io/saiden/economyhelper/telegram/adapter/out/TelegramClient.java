@@ -129,7 +129,6 @@ public class TelegramClient {
         this.intervalNanos = Math.max(0, telegram.minInterval().toNanos());
     }
 
-
     /** 그 방의 앞 통과 간격이 벌어질 때까지 기다린다 — 실제 HTTP 호출 직전에 부른다. */
     private void pace(String chatId) {
         if (intervalNanos == 0) {

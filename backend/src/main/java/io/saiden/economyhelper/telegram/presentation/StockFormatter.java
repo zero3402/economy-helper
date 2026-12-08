@@ -1,7 +1,7 @@
 package io.saiden.economyhelper.telegram.presentation;
 
 import static io.saiden.economyhelper.telegram.presentation.MessageLayout.DATE;
-import static io.saiden.economyhelper.telegram.presentation.MessageLayout.SEOUL;
+import static io.saiden.economyhelper.shared.domain.Calendars.SEOUL;
 import static io.saiden.economyhelper.telegram.presentation.MessageLayout.appendChangeLine;
 import static io.saiden.economyhelper.telegram.presentation.MessageLayout.bold;
 import static io.saiden.economyhelper.telegram.presentation.MessageLayout.date;

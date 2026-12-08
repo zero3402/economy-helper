@@ -192,7 +192,6 @@ public class RelevanceScorer implements RelevanceJudge {
     static final String SEARCH_KEY = "'search|' + " + SELF + ".foldedQuery(#query) + '|' + "
             + SELF + ".fingerprintOf(#candidates)";
 
-
     /**
      * 후보 묶음의 지문 — <b>링크와 제목</b>을 순서대로 넣는다.
      *

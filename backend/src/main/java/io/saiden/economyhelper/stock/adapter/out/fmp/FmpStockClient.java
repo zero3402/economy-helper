@@ -1,5 +1,8 @@
 package io.saiden.economyhelper.stock.adapter.out.fmp;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.SEOUL;
+import static io.saiden.economyhelper.shared.domain.Calendars.NEW_YORK;
+
 import io.saiden.economyhelper.config.EconomyHelperProperties.UsSymbol;
 import io.saiden.economyhelper.shared.domain.PercentChange;
 import io.saiden.economyhelper.shared.domain.Price;
@@ -11,7 +14,6 @@ import io.saiden.economyhelper.stock.domain.StockSource;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import org.springframework.stereotype.Component;
 
 /**
@@ -30,10 +32,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class FmpStockClient implements UsStockClient {
 
-    /** 체결 시각이 「오늘」인지는 그 시장의 달력으로 본다 — KST로 보면 서울 새벽의 뉴욕 장중 체결이 어제가 된다. */
-    private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
     /** 종가의 기준 시각 — 종가일 00시(KST). {@code DataGoStockClient}·{@code KisHeaders.startOfDay}와 같은 모양이다. */
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final FmpApi api;
     private final Clock clock;

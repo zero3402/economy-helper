@@ -46,7 +46,6 @@ public class WeatherDigestJob extends TriggerableJob {
     /** 브리핑 슬롯과 섞이지 않게 하는 접두사. 이게 없으면 둘 중 하나만 나간다. */
     private static final String SLOT_PREFIX = "weather-";
 
-
     private final WeatherService weatherService;
     private final DigestNotifier notifier;
     private final DigestSlot slot;

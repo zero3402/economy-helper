@@ -1,5 +1,7 @@
 package io.saiden.economyhelper.stock.adapter.out.fmp;
 
+import static io.saiden.economyhelper.shared.domain.Calendars.NEW_YORK;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -19,7 +21,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -72,7 +73,6 @@ public class FmpUsOutlookClient implements UsOutlookClient {
      * 어제(현지) 발표를 「다음 예정」으로 적는 일이 생긴다 — 날씨가 「조회한 지역의 현지
      * 달력으로 자른다」고 세운 규칙과 같은 자리다.
      */
-    private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
     private final RestClient restClient;
     private final String baseUrl;
