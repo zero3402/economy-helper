@@ -174,4 +174,11 @@ class QueryExpanderTest {
             return byToken;
         }
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("전각 공백도 낱말을 가른다 — 「비트코인　금리」가 「비트코인금리」 한 낱말이 됐다")
+    void splitsOnIdeographicSpace() {
+        org.assertj.core.api.Assertions.assertThat(QueryExpander.tokens("비트코인\u3000금리"))
+                .extracting(QueryExpander.Token::surface).containsExactly("비트코인", "금리");
+    }
 }

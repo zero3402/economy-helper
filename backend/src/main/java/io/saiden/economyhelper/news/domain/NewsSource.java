@@ -65,6 +65,11 @@ public enum NewsSource {
         this.hosts = Set.of(hosts);
     }
 
+    /** 매체가 쓰는 호스트들({@code www.} 없이) — 같은 기사가 다른 호스트로 공유되기도 한다(BBC). */
+    public Set<String> hosts() {
+        return hosts;
+    }
+
     /**
      * <b>링크가 목적지를 감추는 매체인가.</b>
      *

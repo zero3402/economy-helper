@@ -127,6 +127,18 @@ class HackerNewsBuzzClientTest {
         }
 
         @Test
+        @DisplayName("BBC 기사는 bbc.com으로 올라온 HN 글에도 맞는다 — 피드는 bbc.co.uk, HN은 대개 bbc.com이다")
+        void matchesAcrossTheSourcesOtherHost() {
+            // 실측(2026-12-08): HN 7일 창 bbc.com 44건·bbc.co.uk 14건, 지금 피드 기사 중 일치 7건 대 2건
+            Article bbc = new Article(NewsSource.BBC, "제목", null,
+                    "https://www.bbc.co.uk/news/articles/c0abc123?at_medium=RSS", NOW, 0);
+            CountingApi api = new CountingApi(Map.of("bbc.com/news/articles/c0abc123", 120));
+
+            assertThat(buzzClient(api).buzzByLink(List.of(bbc), NOW)).containsEntry(bbc.link(), 120);
+            assertThat(api.calls).as("bbc.co.uk·bbc.com 두 호스트를 묻는다").isEqualTo(2);
+        }
+
+        @Test
         @DisplayName("링크가 목적지를 감추는 매체는 조회하지 않는다 — AP는 맞힐 수가 없다")
         void skipsSourcesWhoseLinksHideTheDestination() {
             // AP의 구글 뉴스 프록시 주소는 HN에 올라간 실제 AP 주소와 절대 같아지지 않는다 —

@@ -7,11 +7,11 @@ import static io.saiden.economyhelper.telegram.presentation.MessageLayout.head;
 import static io.saiden.economyhelper.telegram.presentation.MessageLayout.title;
 
 import io.saiden.economyhelper.news.domain.NewsItem;
+import io.saiden.economyhelper.shared.support.Chars;
 import io.saiden.economyhelper.telegram.adapter.in.web.Command;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * 뉴스 통 — <b>기사마다 한 통이다.</b>
@@ -103,17 +103,30 @@ public final class NewsFormatter {
      * 손대지 않는다: REST 응답과 로그에는 깨끗한 이름이 나가야 한다.
      */
     private static String unlinkable(String escaped) {
-        return TLD.matcher(escaped).replaceAll("\u2060$0");
+        StringBuilder out = new StringBuilder(escaped.length());
+        for (int i = 0; i < escaped.length(); i++) {
+            char c = escaped.charAt(i);
+            if (c == '.' && startsTld(escaped, i + 1)) {
+                out.append(WORD_JOINER);
+            }
+            out.append(c);
+        }
+        return out.toString();
     }
 
+    private static final char WORD_JOINER = '\u2060';
+
     /**
-     * 표기 안의 TLD 꼬리 — {@code Example.com}의 {@code .com}이 이것이다.
-     *
-     * <p>점 뒤에 글자 둘 이상이 이어지고 그 뒤가 낱말 경계일 때만 문다. 문장 끝 마침표나
-     * 소수점은 걸리지 않는다.
+     * 점 뒤가 TLD 꼬리인가 — {@code Example.com}의 {@code com}. 영문자가 둘 이상 이어지고 그 뒤가
+     * 낱말 글자(영문·숫자·{@code _})가 아닐 때만이다. 문장 끝 마침표나 소수점은 걸리지 않는다.
      */
-    private static final Pattern TLD =
-            Pattern.compile("\\.[a-zA-Z]{2,}\\b");
+    private static boolean startsTld(String text, int from) {
+        int end = Chars.skipWhile(text, from, Chars::isAsciiLetter);
+        if (end - from < 2) {
+            return false;
+        }
+        return end == text.length() || !(Chars.isAsciiDigit(text.charAt(end)) || text.charAt(end) == '_');
+    }
 
     /**
      * <b>왜 없는지 함께 말한다.</b> "찾지 못했습니다"만 있으면 사용자는 봇 고장으로 읽는다 —

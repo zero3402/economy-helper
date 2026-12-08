@@ -44,7 +44,9 @@ public enum NewsCategory {
         if (article.source().cryptoSection()) {
             return CRYPTO;
         }
-        String haystack = article.text().toLowerCase(Locale.ROOT);
+        // 「crypto」는 낱말 머리로 맞아 cryptography·cryptographic(암호학)에도 걸린다 — 먼저 지운다
+        //   (2026-12-08 실측: Decrypt 「NSA weighs security clearances for AI cryptography research」가 코인 자리에 섰다)
+        String haystack = article.text().toLowerCase(Locale.ROOT).replace(NOT_COIN, "");
         return TERMS.stream().anyMatch(group -> group.matches(haystack)) ? CRYPTO : ECONOMY;
     }
 
@@ -60,6 +62,9 @@ public enum NewsCategory {
      * <p>{@code defi}·{@code tether}처럼 위험한 낱말이 빠져도 손실이 작다 — 그 주제의 기사는
      * {@code crypto}·{@code blockchain}·{@code stablecoin} 가운데 하나를 거의 반드시 적는다.
      */
+    /** 코인이 아닌데 {@code crypto}로 시작하는 낱말의 머리 — 암호학. */
+    private static final String NOT_COIN = "cryptograph";
+
     private static final List<KeywordGroup> TERMS = List.of(
             KeywordGroup.of("bitcoin", "btc"),
             KeywordGroup.of("ethereum"),
@@ -70,6 +75,6 @@ public enum NewsCategory {
             KeywordGroup.of("altcoin", "memecoin"),
             KeywordGroup.of("solana"),
             KeywordGroup.of("xrp"),
-            KeywordGroup.of("nft", "web3"),
+            KeywordGroup.of("nft", "nfts", "web3"),
             KeywordGroup.of("binance", "coinbase", "upbit"));
 }

@@ -112,36 +112,45 @@ class RssFeedClientTest {
     }
 
     @Test
-    @DisplayName("시간대 없는 pubDate는 UTC로 읽는다 — KST로 읽으면 9시간 낡은 값이 된다")
-    void readsBarePubDateAsUtc() {
-        String xml = """
-                <?xml version="1.0" encoding="utf-8"?>
-                <rss version="2.0"><channel><title>t</title><link>https://x</link>
-                <item><title>제목</title><link>https://x/a</link>
-                <pubDate>2026-08-14 07:54:20</pubDate></item>
-                </channel></rss>""";
-
-        List<Article> articles = client.parse(NewsSource.CNBC, xml);
-
-        assertThat(articles).singleElement().satisfies(article ->
-                assertThat(article.publishedAt())
-                        .isEqualTo(java.time.Instant.parse("2026-08-14T07:54:20Z")));
-    }
-
-    @Test
-    @DisplayName("있을 수 없는 pubDate 하나가 피드 전체를 버리지 않는다 — 그 기사만 빠진다")
-    void oneImpossiblePubDateDropsOnlyThatArticle() {
+    @DisplayName("시간대 없는 pubDate는 그 기사만 빠진다 — 그 모양을 쓰던 매체(Investing.com)를 뺐고 지금 매체 8곳엔 없다")
+    void dropsOnlyTheArticleWithABarePubDate() {
+        // 실측(2026-12-08): 지금 쓰는 피드 8곳 어디에도 시간대 없는 pubDate가 없다. 시각을 추정해 채우지 않는다
         String xml = """
                 <?xml version="1.0" encoding="utf-8"?>
                 <rss version="2.0"><channel><title>t</title><link>https://x</link>
                 <item><title>멀쩡한 기사</title><link>https://x/a</link>
+                <pubDate>Fri, 14 Aug 2026 07:45:51 GMT</pubDate></item>
+                <item><title>시간대 없음</title><link>https://x/b</link>
                 <pubDate>2026-08-14 07:54:20</pubDate></item>
-                <item><title>없는 날짜</title><link>https://x/b</link>
-                <pubDate>2026-02-30 24:00:00</pubDate></item>
                 </channel></rss>""";
 
         assertThat(client.parse(NewsSource.CNBC, xml))
                 .extracting(Article::title).containsExactly("멀쩡한 기사");
+    }
+
+    @Test
+    @DisplayName("본문의 「&lt;」는 태그가 아니다 — 풀고 나서 태그를 지우던 순서가 「rates < 5% while CPI > 3%」를 「rates 3%」로 먹었다")
+    void keepsALiteralLessThanSign() {
+        assertThat(RssFeedClient.clean("rates &lt; 5% while CPI &gt; 3%")).isEqualTo("rates < 5% while CPI > 3%");
+        assertThat(RssFeedClient.clean("&lt;p&gt;Escaped <b>tags</b>&lt;/p&gt; go")).isEqualTo("Escaped tags go");
+        assertThat(RssFeedClient.clean("a<5 and b")).isEqualTo("a<5 and b");
+        assertThat(RssFeedClient.clean("it&apos;s")).as("HtmlUtils에 없는 &apos;").isEqualTo("it's");
+    }
+
+    @Test
+    @DisplayName("Guardian 요약 끝의 「Continue reading...」를 뗀다 — 번역·낱말 매칭에 끼던 상투구다")
+    void dropsTheContinueReadingTail() {
+        // 실측(2026-12-08): Guardian 비즈니스 피드 40건 전부 description이 <a>Continue reading...</a>로 끝났다
+        String xml = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <rss version="2.0"><channel><title>t</title><link>https://x</link>
+                <item><title>제목</title><link>https://www.theguardian.com/business/a</link>
+                <description>&lt;p&gt;Shares rose.&lt;/p&gt; &lt;a href="https://www.theguardian.com/business/a"&gt;Continue reading...&lt;/a&gt;</description>
+                <pubDate>Fri, 14 Aug 2026 07:45:51 GMT</pubDate></item>
+                </channel></rss>""";
+
+        assertThat(client.parse(NewsSource.GUARDIAN, xml)).singleElement()
+                .satisfies(article -> assertThat(article.description()).isEqualTo("Shares rose."));
     }
 
     @Test
@@ -151,14 +160,6 @@ class RssFeedClientTest {
                 .isEqualTo("A—B it’s S&P 500 — —");
         assertThat(RssFeedClient.decodeEntities("&unknownthing; &#xZZ;"))
                 .as("모르는 것은 그대로 둔다 — 지어 넣지 않는다").isEqualTo("&unknownthing; &#xZZ;");
-    }
-
-    @Test
-    @DisplayName("규격을 지킨 pubDate는 손대지 않는다")
-    void leavesCompliantPubDateAlone() {
-        String compliant = "<pubDate>Fri, 14 Aug 2026 07:45:51 GMT</pubDate>";
-
-        assertThat(RssFeedClient.normalizePubDates(compliant)).isEqualTo(compliant);
     }
 
     @Test

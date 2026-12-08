@@ -7,6 +7,7 @@ import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import io.saiden.economyhelper.config.EconomyHelperProperties.Telegram;
 import io.saiden.economyhelper.config.EconomyHelperProperties;
+import io.saiden.economyhelper.shared.support.Chars;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.UnknownHostException;
@@ -16,11 +17,10 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.UnaryOperator;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import javax.net.ssl.SSLHandshakeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -76,8 +76,8 @@ public class TelegramClient {
      */
     private static final Duration MAX_RETRY_AFTER = Duration.ofSeconds(30);
 
-    /** 닫아 줄 태그 — {@link #closeOpenTags}. 자르기가 되풀이되므로 한 번만 컴파일한다. */
-    private static final Pattern TAG = Pattern.compile("<(/?)(b|i|code|pre|a|blockquote)\\b[^>]*>");
+    /** 닫아 줄 태그 — {@link #closeOpenTags}. 우리가 쓰는 텔레그램 HTML 태그뿐이다. */
+    private static final Set<String> CLOSABLE_TAGS = Set.of("b", "i", "code", "pre", "a", "blockquote");
 
     private final RestClient restClient;
     private final String botToken;
@@ -657,11 +657,17 @@ public class TelegramClient {
     /** 열린 채 남은 태그를 닫는다. 여는 순서의 역순으로 닫아야 중첩이 맞는다. */
     private static String closeOpenTags(String html) {
         Deque<String> open = new ArrayDeque<>();
-        Matcher m = TAG.matcher(html);
-        while (m.find()) {
-            if (m.group(1).isEmpty()) {
-                open.push(m.group(2));
-            } else if (!open.isEmpty() && open.peek().equals(m.group(2))) {
+        for (int at = html.indexOf('<'); at >= 0; at = html.indexOf('<', at + 1)) {
+            boolean closing = at + 1 < html.length() && html.charAt(at + 1) == '/';
+            int nameStart = closing ? at + 2 : at + 1;
+            int nameEnd = Chars.skipWhile(html, nameStart, TelegramClient::isWordChar);
+            String name = html.substring(nameStart, nameEnd);
+            if (!CLOSABLE_TAGS.contains(name) || html.indexOf('>', nameEnd) < 0) {
+                continue;
+            }
+            if (!closing) {
+                open.push(name);
+            } else if (!open.isEmpty() && open.peek().equals(name)) {
                 open.pop();
             }
         }
@@ -670,6 +676,11 @@ public class TelegramClient {
             closed.append("</").append(open.pop()).append(">");
         }
         return closed.toString();
+    }
+
+    /** 태그 이름 글자 — 이름이 여기서 끝나야 {@code <br>}이 {@code <b>}로 읽히지 않는다. */
+    private static boolean isWordChar(int c) {
+        return Chars.isAsciiLetter(c) || Chars.isAsciiDigit(c) || c == '_';
     }
 
     /**

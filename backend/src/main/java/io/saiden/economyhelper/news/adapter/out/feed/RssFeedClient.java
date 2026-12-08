@@ -7,19 +7,12 @@ import com.rometools.rome.io.SyndFeedInput;
 import io.saiden.economyhelper.news.domain.Article;
 import io.saiden.economyhelper.news.domain.FeedType;
 import io.saiden.economyhelper.news.domain.NewsSource;
+import io.saiden.economyhelper.shared.support.Chars;
 import java.io.StringReader;
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.MatchResult;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -29,31 +22,16 @@ import org.springframework.web.util.HtmlUtils;
  * 표준 RSS 2.0 파서 — AP(구글 뉴스 프록시)를 뺀 매체 전부.
  *
  * <p>Rome이 매체별 스키마 차이는 흡수하지만 <b>규격 위반까지 흡수하지는 않는다.</b>
- * 값은 CDATA 주변 공백을 걷어내야 하고({@link #clean}), 날짜는 RFC 822를 어긴 매체가
- * 있어 넘기기 전에 되돌려야 한다({@link #normalizePubDates}).
+ * 값은 CDATA 주변 공백·태그·엔티티를 걷어내야 한다({@link #clean}). 날짜가 RFC 822를 어긴 항목은
+ * Rome이 날짜를 못 읽어 그 항목만 빠진다 — 시각을 추정해 채우지 않는다(그런 매체는 2026-11-24에 뺐다).
  */
 @Component
 public class RssFeedClient implements FeedClient {
 
     private static final Logger log = LoggerFactory.getLogger(RssFeedClient.class);
 
-    private static final Pattern HTML_TAG = Pattern.compile("<[^>]+>");
-    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
-
-    /**
-     * 시간대가 빠진 {@code <pubDate>2026-08-14 07:54:20</pubDate>} — 옛 매체 Investing.com이 이 모양이었다.
-     *
-     * <p>RSS 2.0은 pubDate를 RFC 822로 규정하지만 지키지 않는 피드가 있다. Rome은 이 값을
-     * 파싱하지 못해 {@code getPublishedDate()}에 {@code null}을 주고, 그러면 {@link #toArticle}이
-     * 항목을 통째로 버린다. <b>HTTP는 200이라 아무 데도 오류가 뜨지 않고 그 매체만 조용히
-     * 사라진다</b> — 그래서 넘기기 전에 되돌린다.
-     */
-    private static final Pattern BARE_PUB_DATE = Pattern.compile(
-            "<pubDate>\\s*(\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2})\\s*</pubDate>");
-
-    /** {@link #BARE_PUB_DATE}가 잡은 값. STRICT라 {@code 02-30}·{@code 24:00}을 날짜로 만들어 내지 않는다. */
-    private static final DateTimeFormatter BARE = DateTimeFormatter
-            .ofPattern("uuuu-MM-dd[ ]['T']HH:mm:ss").withResolverStyle(ResolverStyle.STRICT);
+    /** 요약 끝에 붙는 상투구 — Guardian이 전 항목에 단다(2026-12-08 실측 40/40). */
+    private static final String READ_MORE = "Continue reading...";
 
     @Override
     public FeedType type() {
@@ -67,7 +45,7 @@ public class RssFeedClient implements FeedClient {
             SyndFeedInput input = new SyndFeedInput();
             // 외부 엔티티 주입 차단. Rome 기본값이지만 피드는 외부 입력이라 명시한다.
             input.setAllowDoctypes(false);
-            feed = input.build(new StringReader(normalizePubDates(xml)));
+            feed = input.build(new StringReader(xml));
         } catch (Exception e) {
             throw new FeedParseException(source, "피드 XML을 파싱할 수 없습니다", e);
         }
@@ -145,6 +123,9 @@ public class RssFeedClient implements FeedClient {
             return null;
         }
         String value = clean(description.getValue());
+        if (value.endsWith(READ_MORE)) {
+            value = value.substring(0, value.length() - READ_MORE.length()).strip();
+        }
         return value.isBlank() ? null : value;
     }
 
@@ -153,51 +134,46 @@ public class RssFeedClient implements FeedClient {
         if (raw == null) {
             return "";
         }
-        // ⚠️ 엔티티를 먼저 푼다 — 피드가 HTML을 이스케이프해 넣으면(&lt;p&gt;·S&amp;P) Rome이 한 겹만 벗긴 채 준다.
-        //    안 풀면 화면이 한 번 더 이스케이프해 「S&amp;amp;P」가 찍히고, 낱말 매칭도 엉뚱한 글자를 본다.
-        //    풀고 나서 태그를 걷어야 이스케이프돼 있던 태그도 같이 빠진다
-        String stripped = HTML_TAG.matcher(decodeEntities(raw)).replaceAll(" ");
-        return WHITESPACE.matcher(stripped).replaceAll(" ").trim();
+        // 피드가 HTML을 이스케이프해 넣으면(&lt;p&gt;·S&amp;P) Rome이 한 겹만 벗긴 채 준다 — 풀어야 화면이 「S&amp;amp;P」를
+        // 찍지 않는다. 푼 뒤에 태그를 걷되 <b>태그 모양일 때만</b> 걷는다({@link #stripTags}) — 본문의 「&lt; 5%」가 풀려
+        // 「<」가 되면 다음 「>」까지 먹혔다
+        return Chars.collapseSpaces(stripTags(decodeEntities(raw)));
     }
 
     /**
-     * 이름·숫자 엔티티를 푼다({@link HtmlUtils} — HTML 4 이름 전부). 모르는 것은 그대로 둔다 — 지어 넣지 않는다.
-     *
-     * <p>{@code &nbsp;}는 보통 공백으로 바꾼다 — 그대로 두면 {@code \s}가 못 접어 낱말 매칭이 갈린다.
+     * HTML 태그를 공백으로 바꾼다. 태그는 {@code <} 바로 뒤가 영문자·{@code /}·{@code !}이고 {@code >}로 닫힌 것이다
+     * (HTML 규격의 태그 열기와 같다) — {@code a < b}·{@code <5%}의 {@code <}는 글자로 둔다.
+     */
+    static String stripTags(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        int i = 0;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            int close = c == '<' && opensTag(text, i + 1) ? text.indexOf('>', i + 1) : -1;
+            if (close < 0) {
+                out.append(c);
+                i++;
+            } else {
+                out.append(' ');
+                i = close + 1;
+            }
+        }
+        return out.toString();
+    }
+
+    private static boolean opensTag(String text, int at) {
+        if (at >= text.length()) {
+            return false;
+        }
+        char next = text.charAt(at);
+        return Chars.isAsciiLetter(next) || next == '/' || next == '!';
+    }
+
+    /**
+     * 이름·숫자 엔티티를 푼다({@link HtmlUtils} — HTML 4 이름 전부, 거기 없는 XML의 {@code &apos;}도).
+     * 모르는 것은 그대로 둔다 — 지어 넣지 않는다. {@code &nbsp;}는 보통 공백이 된다.
      */
     static String decodeEntities(String text) {
-        return HtmlUtils.htmlUnescape(text).replace('\u00A0', ' ');
-    }
-
-    /**
-     * 규격을 어긴 pubDate를 Rome이 읽을 수 있는 RFC 1123으로 되돌린다.
-     *
-     * <p><b>왜 XML을 문자열로 손보는가.</b> Rome은 pubDate를 인식은 하되 파싱에 실패하면
-     * 원문을 버린다 — {@code getForeignMarkup()}에도 남지 않고 {@code Item.getPubDate()}도
-     * 같은 파서를 거쳐 {@code null}이다. 즉 파싱이 끝난 뒤에는 되살릴 방법이 없어서
-     * 넘기기 전에 고치는 수밖에 없다.
-     *
-     * <p><b>시간대는 UTC로 읽는다.</b> 피드에 시간대 표기가 아예 없어 추정이 필요한데,
-     * 2026-08-14 실측에서 최신 항목이 {@code 07:54:20}이었고 그때 UTC가 {@code 08:00:47},
-     * KST가 {@code 17:00:47}이었다 — 6분 전 기사이므로 UTC다. KST로 읽으면 9시간 낡은
-     * 값이 되어 신선도 가중치에서 통째로 밀려난다. 값이 조용히 틀리는 쪽이 더 나쁘다.
-     *
-     * <p>정규식은 <b>정확히 이 모양일 때만</b> 문다. 규격을 지킨 pubDate는 손대지 않는다.
-     */
-    static String normalizePubDates(String xml) {
-        return BARE_PUB_DATE.matcher(xml).replaceAll(match -> Matcher.quoteReplacement(rfc1123(match)));
-    }
-
-    /**
-     * 잡은 pubDate 하나를 RFC 1123으로. <b>있을 수 없는 날짜면 원문 그대로 둔다</b> — Rome이 그 항목의
-     * 날짜만 버리고({@link #toArticle}이 그 기사를 뺀다) 피드의 나머지는 산다.
-     */
-    private static String rfc1123(MatchResult match) {
-        try {
-            LocalDateTime at = LocalDateTime.parse(match.group(1), BARE);
-            return "<pubDate>" + DateTimeFormatter.RFC_1123_DATE_TIME.format(at.atOffset(ZoneOffset.UTC)) + "</pubDate>";
-        } catch (DateTimeParseException e) {
-            return match.group();
-        }
+        return HtmlUtils.htmlUnescape(text.replace("&apos;", "'")).replace('\u00A0', ' ');
     }
 }

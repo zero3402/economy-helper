@@ -1,6 +1,7 @@
 package io.saiden.economyhelper.news.application;
 
 import io.saiden.economyhelper.news.domain.KeywordGroup;
+import io.saiden.economyhelper.shared.support.Chars;
 import io.saiden.economyhelper.shared.support.QueryNormalizer;
 import io.saiden.economyhelper.translate.application.QueryTranslationService;
 import java.util.ArrayList;
@@ -103,7 +104,7 @@ public class QueryExpander {
             return List.of();
         }
         Map<String, Token> byStem = new LinkedHashMap<>();
-        for (String raw : query.trim().split("\\s+")) {
+        for (String raw : Chars.words(query)) {
             String surface = QueryNormalizer.searchSurface(raw);
             String stem = QueryNormalizer.stripParticle(surface);
             if (!stem.isBlank()) {

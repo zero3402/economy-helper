@@ -7,6 +7,7 @@ import io.saiden.economyhelper.infrastructure.llm.LlmJson;
 import io.saiden.economyhelper.news.application.port.out.RelevanceJudge;
 import io.saiden.economyhelper.news.domain.Article;
 import io.saiden.economyhelper.news.domain.PopularityScorer;
+import io.saiden.economyhelper.shared.support.Chars;
 import io.saiden.economyhelper.shared.support.FailureReason;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -17,7 +18,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.IntFunction;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.slf4j.Logger;
@@ -192,7 +192,6 @@ public class RelevanceScorer implements RelevanceJudge {
     static final String SEARCH_KEY = "'search|' + " + SELF + ".foldedQuery(#query) + '|' + "
             + SELF + ".fingerprintOf(#candidates)";
 
-    private static final Pattern SPACES = Pattern.compile("\\s+");
 
     /**
      * 후보 묶음의 지문 — <b>링크와 제목</b>을 순서대로 넣는다.
@@ -221,7 +220,7 @@ public class RelevanceScorer implements RelevanceJudge {
      * <p>⚠️ 기호는 지우지 않는다. 지우면 {@code S&P}와 {@code SP}가 한 키가 되어 남의 점수를 받는다.
      */
     public static String foldedQuery(String query) {
-        return SPACES.matcher(query.strip().toLowerCase(Locale.ROOT)).replaceAll(" ");
+        return Chars.collapseSpaces(query.toLowerCase(Locale.ROOT));
     }
 
     /**

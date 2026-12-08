@@ -26,6 +26,19 @@ class NewsCategoryTest {
     }
 
     @Test
+    @DisplayName("암호학(cryptography)은 코인이 아니다 — NFTs는 코인이다")
+    void cryptographyIsNotCrypto() {
+        // 실측(2026-12-08): Decrypt 「NSA weighs security clearances for AI cryptography research」가 코인 자리에 섰다
+        assertThat(NewsCategory.of(article(NewsSource.DECRYPT,
+                "NSA weighs security clearances for AI cryptography research", null)))
+                .isEqualTo(NewsCategory.ECONOMY);
+        assertThat(NewsCategory.of(article(NewsSource.DECRYPT, "Cryptographic proofs and crypto markets", null)))
+                .as("crypto 낱말이 따로 있으면 코인이다").isEqualTo(NewsCategory.CRYPTO);
+        assertThat(NewsCategory.of(article(NewsSource.GUARDIAN, "NFTs make a comeback", null)))
+                .isEqualTo(NewsCategory.CRYPTO);
+    }
+
+    @Test
     @DisplayName("Decrypt는 코인 전용 피드가 아니다 — AI 기사는 경제로, 코인 기사는 낱말로 코인에 앉는다")
     void decryptIsSortedByWordsNotByFeed() {
         // 실측(2026-11-24): Decrypt 피드 37건 중 14건이 코인 낱말 없는 AI·엔비디아·양자 기사였다.

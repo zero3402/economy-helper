@@ -193,6 +193,10 @@ public class PopularityScorer {
 
     /** 0~1 밖으로 새는 값을 자른다. {@code RelevanceScorer}도 LLM 점수에 이걸 쓴다. */
     public static double clamp(double value) {
+        // NaN은 모르는 값이다 — Math.max/min은 NaN을 그대로 흘려 정렬을 깨뜨린다
+        if (Double.isNaN(value)) {
+            return 0.0;
+        }
         return Math.max(0.0, Math.min(1.0, value));
     }
 }

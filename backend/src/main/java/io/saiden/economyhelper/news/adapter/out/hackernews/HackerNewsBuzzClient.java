@@ -77,6 +77,11 @@ public class HackerNewsBuzzClient implements ArticleBuzz {
             String domain = domainOf(article.link());
             if (!domain.isEmpty()) {
                 domains.add(domain);
+                // ⚠️ 매체의 다른 호스트로도 묻는다 — BBC 피드 링크는 bbc.co.uk인데 HN에는 같은 기사가 대개
+                //    bbc.com으로 올라 있다(2026-12-08 실측: 7일 창 bbc.com 44건·bbc.co.uk 14건, 피드 기사 일치 7 대 2)
+                if (article.source().owns(article.link())) {
+                    domains.addAll(article.source().hosts());
+                }
             }
         }
 
@@ -90,12 +95,26 @@ public class HackerNewsBuzzClient implements ArticleBuzz {
 
         Map<String, Integer> byLink = new HashMap<>();
         for (Article article : articles) {
-            Integer buzz = byNormalizedUrl.get(normalizeUrl(article.link()));
-            if (buzz != null && buzz > 0) {
+            int buzz = buzzOf(article, byNormalizedUrl);
+            if (buzz > 0) {
                 byLink.put(article.link(), buzz);
             }
         }
         return Map.copyOf(byLink);
+    }
+
+    /** 링크 그대로, 그리고 같은 경로를 매체의 다른 호스트에 붙인 주소들 중 가장 큰 buzz. 없으면 0. */
+    private static int buzzOf(Article article, Map<String, Integer> byNormalizedUrl) {
+        String normalized = normalizeUrl(article.link());
+        String path = normalized.substring(domainOf(article.link()).length());
+        int best = byNormalizedUrl.getOrDefault(normalized, 0);
+        if (!article.source().owns(article.link())) {
+            return best;
+        }
+        for (String host : article.source().hosts()) {
+            best = Math.max(best, byNormalizedUrl.getOrDefault(host + path, 0));
+        }
+        return best;
     }
 
     /**
