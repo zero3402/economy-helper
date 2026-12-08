@@ -23,8 +23,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -76,6 +78,12 @@ public class UpbitApi implements UpbitClient {
                 .filter(market -> market.market() != null && market.market().startsWith(KRW_PREFIX))
                 .map(market -> UpbitMarket.of(market.market(), market.koreanName(), market.englishName()))
                 .toList();
+    }
+
+    @CacheEvict(cacheNames = CacheNames.UPBIT_MARKETS, allEntries = true)
+    @Override
+    public void forgetMarkets() {
+        // 캐시를 버리는 것이 전부다 — 다음 krwMarkets()가 새 목록을 받는다
     }
 
     /**
@@ -146,13 +154,18 @@ public class UpbitApi implements UpbitClient {
         if (markets.isEmpty()) {
             return List.of();
         }
-        TickerResponse[] response = restClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/v1/ticker")
-                        .queryParam("markets", String.join(",", markets))
-                        .build())
-                .retrieve()
-                .body(TickerResponse[].class);
+        TickerResponse[] response;
+        try {
+            response = restClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/v1/ticker")
+                            .queryParam("markets", String.join(",", markets))
+                            .build())
+                    .retrieve()
+                    .body(TickerResponse[].class);
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new UnknownMarket("업비트가 모르는 마켓이 묶음에 있습니다: " + markets, e);
+        }
 
         if (response == null) {
             throw new IllegalStateException("업비트 시세 응답이 비어 있습니다: " + markets);

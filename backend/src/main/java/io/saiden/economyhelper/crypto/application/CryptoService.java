@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -292,7 +293,7 @@ public class CryptoService {
                 log.warn("[crypto] 설정된 마켓이 업비트 목록에 없습니다: {}", markets);
                 return List.of();
             }
-            return withBinance(upbit.tickers(known).stream()
+            return withBinance(tickersOf(known).stream()
                     .map(ticker -> toQuote(byCode.get(ticker.market()), ticker))
                     .toList());
         } catch (RuntimeException e) {
@@ -402,7 +403,7 @@ public class CryptoService {
     private CryptoQuote pickAndQuote(List<UpbitMarket> candidates) {
         List<String> codes = candidates.stream().map(UpbitMarket::market).toList();
         Map<String, UpbitMarket> byCode = byCode(candidates);
-        List<UpbitTicker> tickers = upbit.tickers(codes).stream()
+        List<UpbitTicker> tickers = tickersOf(codes).stream()
                 .filter(ticker -> byCode.containsKey(ticker.market()))
                 .toList();
         if (tickers.size() == 1) {
@@ -415,6 +416,26 @@ public class CryptoService {
                 .map(ticker -> toQuote(byCode.get(ticker.market()), ticker))
                 .orElseThrow(() -> new IllegalStateException(
                         "업비트 후보 " + codes + "에서 거래대금으로 고르지 못했습니다 — 시세 " + tickers.size() + "건"));
+    }
+
+    /**
+     * 시세 묶음 — 업비트가 모르는 마켓 하나가 묶음 전체를 404로 죽이면({@link UpbitClient.UnknownMarket})
+     * 마켓 목록 캐시를 버리고 <b>한 번만</b> 다시 묻는다. 목록 캐시(6시간) 안에 상장폐지된 코인이 남아 있으면
+     * 브리핑의 코인 칸이 통째로 빠졌다. 새 목록에도 그대로 있으면 다시 묻지 않는다 — 같은 404를 되풀이할 뿐이다.
+     */
+    private List<UpbitTicker> tickersOf(List<String> codes) {
+        try {
+            return upbit.tickers(codes);
+        } catch (UpbitClient.UnknownMarket e) {
+            upbit.forgetMarkets();
+            Set<String> listed = byCode(upbit.krwMarkets()).keySet();
+            List<String> stillListed = codes.stream().filter(listed::contains).toList();
+            if (stillListed.size() == codes.size()) {
+                throw e;
+            }
+            log.warn("[crypto] 업비트 목록에서 사라진 마켓을 빼고 다시 묻습니다: {} → {}", codes, stillListed);
+            return stillListed.isEmpty() ? List.of() : upbit.tickers(stillListed);
+        }
     }
 
     /** {@code static}이 아닌 이유는 {@link #clock}이다 — 벽시계를 직접 읽지 않는다. */

@@ -611,8 +611,14 @@ resilience4j:
         baseConfig: default
         failureRateThreshold: 30
         waitDurationInOpenState: 300s
+      # 업비트가 모르는 마켓의 404(UnknownMarket)는 우리 목록이 낡은 것이지 거래소 장애가 아니다 — 세지 않는다
+      #   (2026-12-08 실측: 묶음에 없는 마켓 하나면 404 Code not found로 묶음 전체가 실패한다)
+      # ⚠️ 아래 목록이 configs.default의 것을 덮어쓴다
       upbit:
         baseConfig: default
+        ignoreExceptions:
+          - io.github.resilience4j.ratelimiter.RequestNotPermitted
+          - io.saiden.economyhelper.crypto.application.port.out.UpbitClient$UnknownMarket
       # 바이낸스는 4xx 가운데 **없는 심볼의 400 하나만** 실패로 세지 않는다(실측: USDTUSDT → -1121
       # Invalid symbol). 그건 우리 잘못이지 거래소 장애가 아니고, 세면 멀쩡한 거래소에 브레이커가
       # 열려 다른 코인까지 막힌다. 418·429는 세고(아래), 451은 BinanceApi가 미러로 한 번 더 묻는다.

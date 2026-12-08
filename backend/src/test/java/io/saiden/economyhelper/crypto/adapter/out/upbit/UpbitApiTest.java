@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
+import io.saiden.economyhelper.crypto.application.port.out.UpbitClient;
 import io.saiden.economyhelper.crypto.domain.UpbitMarket;
 import io.saiden.economyhelper.crypto.domain.UpbitTicker;
 import io.saiden.economyhelper.shared.domain.DailySeries;
@@ -56,6 +57,18 @@ class UpbitApiTest extends WireMockTest {
                 .containsExactly("KRW-BTC", "KRW-ETH");
         assertThat(markets).extracting(UpbitMarket::koreanName)
                 .containsExactly("비트코인", "이더리움");
+    }
+
+    @Test
+    @DisplayName("모르는 마켓이 낀 묶음의 404는 UnknownMarket이다 — 거래소 장애로 세지 않는다")
+    void notFoundIsAnUnknownMarket() {
+        // 실측(2026-12-08): ?markets=KRW-BTC,KRW-NOPEXX → 404 {"error":{"name":404,"message":"Code not found"}}
+        server.stubFor(get(urlPathEqualTo("/v1/ticker")).willReturn(aResponse().withStatus(404)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"error\":{\"name\":404,\"message\":\"Code not found\"}}")));
+
+        assertThatThrownBy(() -> api.tickers(List.of("KRW-BTC", "KRW-NOPEXX")))
+                .isInstanceOf(UpbitClient.UnknownMarket.class);
     }
 
     @Test

@@ -8,6 +8,7 @@ import io.saiden.economyhelper.crypto.adapter.out.binance.BinanceBanGate;
 import io.saiden.economyhelper.crypto.adapter.out.llm.CryptoResolver;
 import io.saiden.economyhelper.crypto.adapter.out.upbit.UpbitApi;
 import io.saiden.economyhelper.crypto.application.port.out.BinanceClient;
+import io.saiden.economyhelper.crypto.application.port.out.UpbitClient;
 import io.saiden.economyhelper.crypto.domain.BinancePrice;
 import io.saiden.economyhelper.crypto.domain.CryptoQuote;
 import io.saiden.economyhelper.crypto.domain.ResolvedCoin;
@@ -563,6 +564,38 @@ class CryptoServiceTest {
                 return Optional.of(new ResolvedCoin(symbol));
             }
         };
+    }
+
+    @Test
+    @DisplayName("목록 캐시에 남은 상장폐지 코인 하나가 묶음 시세 전체를 404로 죽이면 목록을 다시 읽고 한 번만 더 묻는다")
+    void retriesOnceWithoutADelistedMarket() {
+        // 실측(2026-12-08): /v1/ticker?markets=KRW-BTC,KRW-NOPEXX → 404 {"error":{"message":"Code not found"}} — 묶음 전체가 실패한다
+        List<UpbitMarket> stale = new ArrayList<>(MARKETS);
+        stale.add(UpbitMarket.of("KRW-GONE", "사라진코인", "Gone"));
+        RecordingApi api = new RecordingApi() {
+            private boolean forgotten;
+
+            @Override
+            public List<UpbitMarket> krwMarkets() {
+                return forgotten ? MARKETS : stale;
+            }
+
+            @Override
+            public void forgetMarkets() {
+                forgotten = true;
+            }
+
+            @Override
+            public List<UpbitTicker> tickers(List<String> markets) {
+                if (markets.contains("KRW-GONE")) {
+                    throw new UpbitClient.UnknownMarket("Code not found", null);
+                }
+                return super.tickers(markets);
+            }
+        };
+
+        assertThat(cryptoService(api).quotesOf(List.of("KRW-BTC", "KRW-GONE")))
+                .extracting(CryptoQuote::market).containsExactly("KRW-BTC");
     }
 
     /** HTTP 계약은 {@link io.saiden.economyhelper.crypto.adapter.out.upbit.UpbitApiTest}가 본다. 여기서는 해석 규칙만 본다. */

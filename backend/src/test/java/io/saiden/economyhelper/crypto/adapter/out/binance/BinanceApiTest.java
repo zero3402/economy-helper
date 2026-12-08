@@ -22,6 +22,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 @WireMockTest.WireMockOptions(http2PlainDisabled = true)
@@ -158,6 +159,21 @@ class BinanceApiTest extends WireMockTest {
         assertThat(prices.get(0).change().percent())
                 .as("바이낸스는 이미 %다 — 100을 곱하면 안 된다")
                 .isEqualByComparingTo(new BigDecimal("-1.451"));
+    }
+
+    @Test
+    @DisplayName("-1121이 아닌 400은 「미상장」이 아니다 — 우리 요청이 깨진 것이다")
+    void otherBadRequestsAreFailuresNotDelistings() {
+        // 실측(2026-12-08): symbols=["btcusdt"] → 400 {"code":-1100,"msg":"Illegal characters found in parameter 'symbols'..."}
+        server.stubFor(get(anyUrl()).willReturn(aResponse().withStatus(400)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"code\":-1100,\"msg\":\"Illegal characters found in parameter 'symbols'\"}")));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new BinanceApi(
+                RestClient.builder(), gate, mirrored())
+                .prices(List.of("btcusdt")))
+                .isInstanceOf(HttpClientErrorException.BadRequest.class)
+                .isNotInstanceOf(BinanceClient.UnknownSymbol.class);
     }
 
     @Test

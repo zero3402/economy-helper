@@ -30,6 +30,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 바이낸스 공개 시세 API — USDT 마켓 현재가.
@@ -112,7 +113,7 @@ public class BinanceApi implements BinanceClient {
                 // 없는 심볼은 호스트를 바꿔도 없다. 좁은 타입으로 갈라 던져 CryptoService가
                 // '미상장'으로 읽고, 브레이커도 이것만 무시하게 한다
                 int status = statusOf(e);
-                if (status == UNKNOWN_SYMBOL) {
+                if (isUnknownSymbol(e)) {
                     throw new BinanceClient.UnknownSymbol("바이낸스에 없는 심볼입니다: " + symbols, e);
                 }
                 log.warn("[crypto] 바이낸스 {} 조회 실패: {}", host(baseUrl), FailureReason.of(e));
@@ -172,8 +173,31 @@ public class BinanceApi implements BinanceClient {
         }
     }
 
-    /** {@code -1121 Invalid symbol.} — 우리가 없는 심볼을 물은 것이다. */
-    private static final int UNKNOWN_SYMBOL = 400;
+    /**
+     * {@code 400 -1121 Invalid symbol.} — 우리가 없는 심볼을 물은 것이다. <b>400만으로 가르지 않는다</b> —
+     * 2026-12-08 실측: {@code symbols=["btcusdt"]}도 400이지만 {@code -1100 Illegal characters}다.
+     * 그건 「미상장」이 아니라 우리 요청이 깨진 것이라 실패로 세야 한다.
+     */
+    private static final int BAD_REQUEST = 400;
+    private static final int INVALID_SYMBOL_CODE = -1121;
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record ErrorBody(Integer code, String msg) {}
+
+    private static final ObjectMapper ERROR_READER = new ObjectMapper();
+
+    private static boolean isUnknownSymbol(RuntimeException e) {
+        if (statusOf(e) != BAD_REQUEST) {
+            return false;
+        }
+        try {
+            // Content-Type 없이 오기도 해 컨버터에 맡기지 않고 본문 글자를 직접 읽는다
+            ErrorBody body = ERROR_READER.readValue(((HttpClientErrorException) e).getResponseBodyAsString(), ErrorBody.class);
+            return body != null && body.code() != null && body.code() == INVALID_SYMBOL_CODE;
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
+    }
 
     /** IP 자동 밴. 2분~3일이고 <b>밴 중의 호출이 그것을 연장한다</b> — 물러서는 것만이 답이다. */
     private static final int IP_BANNED = 418;
