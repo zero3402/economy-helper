@@ -387,17 +387,22 @@ class KisTokenStoreTest extends WireMockTest {
     }
 
     @Test
-    @DisplayName("만료가 임박하면 다시 받는다 — 만료 순간에 걸리면 그 뒤 1분이 통째로 막힌다")
+    @DisplayName("만료가 임박하면 다시 받되 1분에 한 번이다 — 그 사이는 받은 토큰을 만료까지 쓴다(매 호출 tokenP를 치던 길)")
     void refreshesBeforeTheExpiryMargin() {
         // 만료가 KST 17:05 = 5분 뒤. 여유(10분) 안이라 유효로 보지 않는다
         stub("""
                 {"access_token":"tok-1","access_token_token_expired":"2026-08-18 17:05:00"}
                 """);
-        KisTokenStore store = store(NOW);
+        MovableClock clock = new MovableClock(NOW);
+        KisTokenStore store = new KisTokenStore(RestClient.builder(), credentials("key", "secret"),
+                null, clock, KisFixtures.unpaced());
 
-        store.token();
-        store.token();
+        assertThat(store.token()).isEqualTo("tok-1");
+        assertThat(store.token()).as("1분 안에는 다시 발급하지 않는다(1분 1회 제한)").isEqualTo("tok-1");
+        server.verify(1, postRequestedFor(urlPathEqualTo(PATH)));
 
+        clock.now = NOW.plusSeconds(61);
+        store.token();
         server.verify(2, postRequestedFor(urlPathEqualTo(PATH)));
     }
 
@@ -409,9 +414,12 @@ class KisTokenStoreTest extends WireMockTest {
                 {"access_token":"tok-1","expires_in":86400,
                  "access_token_token_expired":"2026-08-18 17:06:00"}
                 """);
-        KisTokenStore store = store(NOW);
+        MovableClock clock = new MovableClock(NOW);
+        KisTokenStore store = new KisTokenStore(RestClient.builder(), credentials("key", "secret"),
+                null, clock, KisFixtures.unpaced());
 
         store.token();
+        clock.now = NOW.plusSeconds(61);
         store.token();
 
         server.verify(2, postRequestedFor(urlPathEqualTo(PATH)));

@@ -144,10 +144,10 @@ public class KisCall {
      * @param reason 사람이 읽을 이유. 예외 이름만으로는 부족하다 — 무효 토큰이 500으로 오고 이유가 본문에만 있다
      */
     private RuntimeException failed(String code, String reason, String prefix, String what, String token) {
-        IllegalStateException failure = new IllegalStateException(prefix + reason);
         if (KisHeaders.isRateLimited(code)) {
-            return new RateLimited(failure, reason);
+            return new RateLimited(new OverRateLimit(prefix + reason), reason);
         }
+        IllegalStateException failure = new IllegalStateException(prefix + reason);
         log.warn("[kis] {} 조회 실패: {}", what, reason);
         // 무효 토큰은 다음 호출에서도 같은 이유로 실패한다. 알아차린 자리에서 버려야
         // 스스로 낫는다 — 안 버리면 기록된 만료까지(최대 24시간) 모든 KIS 호출이 죽는다
@@ -158,16 +158,27 @@ public class KisCall {
     }
 
     /**
+     * 다시 불러도 KIS가 초당 한도({@code EGW00201})를 말했다 — <b>잠시 뒤면 낫는</b> 실패라 「없는 값」과 가른다
+     * ({@link KisHeaders#failedForNow}).
+     */
+    public static final class OverRateLimit extends IllegalStateException {
+
+        OverRateLimit(String message) {
+            super(message);
+        }
+    }
+
+    /**
      * 「한 번 더 부르라」는 내부 신호 — 밖으로 나가지 않는다. 두 번째도 이것이면 {@link #failure}를 던진다.
      *
      * <p>스택을 안 남긴다 — 흐름 제어용이고 사슬에 토큰이 실린 원래 예외를 걸지 않는다.
      */
     private static final class RateLimited extends RuntimeException {
 
-        private final transient IllegalStateException failure;
+        private final transient OverRateLimit failure;
         private final String reason;
 
-        private RateLimited(IllegalStateException failure, String reason) {
+        private RateLimited(OverRateLimit failure, String reason) {
             super(null, null, false, false);
             this.failure = failure;
             this.reason = reason;

@@ -11,7 +11,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -312,6 +311,10 @@ public class KisTokenStore {
             Instant failedUntil = issueFailedUntil;
             Instant at = clock.instant();
             if (at.isBefore(failedUntil)) {
+                if (cached != null && cached.expiresAt().isAfter(at)) {
+                    // 만료가 가까운 토큰을 막 받은 경우다 — 쉬는 동안은 그것을 끝까지 쓴다
+                    return cached.token();
+                }
                 throw new IllegalStateException("KIS 토큰 발급이 방금 실패해 " + Duration.between(at, failedUntil).toSeconds()
                         + "초 뒤에 다시 시도합니다 (1분에 한 번만 발급됩니다)");
             }
@@ -369,7 +372,14 @@ public class KisTokenStore {
                                 + ") — 앞서 발급한 토큰이 죽었다는 뜻입니다. 6시간 뒤에 다시 받습니다");
             }
             memory = fresh;
-            issueFailedUntil = Instant.EPOCH;
+            // ⚠️ 살아는 있지만 MARGIN(10분) 안에 끝나는 토큰이면 usableAt()이 거짓이라, 쉬는 창이 없으면 다음 호출마다
+            //    다시 발급한다(1분 1회 제한과 알림톡). 1분을 쉬고, 그동안은 이 토큰을 만료까지 쓴다({@link #issue})
+            if (fresh.usableAt(now)) {
+                issueFailedUntil = Instant.EPOCH;
+            } else {
+                issueFailedUntil = now.plus(ISSUE_BACKOFF);
+                log.warn("[kis] 발급받은 토큰이 {}에 끝납니다 — 1분 뒤에 다시 받습니다", fresh.expiresAt());
+            }
             writeShared(fresh, now);
             log.info("[kis] 접근토큰을 발급했습니다 — 만료 {}", fresh.expiresAt());
             return fresh.token();
@@ -508,21 +518,22 @@ public class KisTokenStore {
             if (stored == null) {
                 return null;
             }
-            String[] parts = stored.split("\\|");
-            // 토큰 자체에 |가 없다는 보장이 없어 앞에서 자르지 않는다 — 뒤 두 칸만 숫자다
-            if (parts.length < 2) {
+            // 「토큰|만료|발급」(발급은 비어 있을 수 있다) 또는 옛 「토큰|만료」. 토큰 자체에 |가 없다는 보장이 없어
+            // 오른쪽에서 센다 — 뒤 칸들만 숫자다
+            boolean noIssuedAt = stored.endsWith("|");
+            String body = noIssuedAt ? stored.substring(0, stored.length() - 1) : stored;
+            int last = body.lastIndexOf('|');
+            if (last < 0) {
                 return null;
             }
+            String head = body.substring(0, last);
+            String tail = body.substring(last + 1);
+            int previous = noIssuedAt ? -1 : head.lastIndexOf('|');
             try {
-                Instant issuedAt = null;
-                int expiryAt = parts.length - 1;
-                if (parts.length >= 3) {
-                    expiryAt = parts.length - 2;
-                    String tail = parts[parts.length - 1];
-                    issuedAt = tail.isBlank() ? null : Instant.ofEpochSecond(Long.parseLong(tail));
-                }
-                Instant expiresAt = Instant.ofEpochSecond(Long.parseLong(parts[expiryAt]));
-                String token = String.join("|", Arrays.copyOfRange(parts, 0, expiryAt));
+                String token = previous < 0 ? head : head.substring(0, previous);
+                String expiry = previous < 0 ? tail : head.substring(previous + 1);
+                Instant issuedAt = previous < 0 ? null : Instant.ofEpochSecond(Long.parseLong(tail));
+                Instant expiresAt = Instant.ofEpochSecond(Long.parseLong(expiry));
                 return token.isBlank() ? null : new Cached(token, expiresAt, issuedAt);
             } catch (NumberFormatException e) {
                 return null;

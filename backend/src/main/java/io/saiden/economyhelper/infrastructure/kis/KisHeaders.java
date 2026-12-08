@@ -164,6 +164,14 @@ public class KisHeaders {
         return RATE_LIMITED.equals(code);
     }
 
+    /**
+     * <b>잠시 뒤 다시 하면 나을 실패인가</b> — 우리 문이 막혔거나({@link KisThrottle.Congested}) KIS가 초당 한도를
+     * 말했다({@code EGW00201}). 이런 실패로 빠진 칸을 「없는 값」으로 오래 캐시하면 안 된다.
+     */
+    public static boolean failedForNow(RuntimeException e) {
+        return e instanceof KisThrottle.Congested || e instanceof KisCall.OverRateLimit;
+    }
+
     /** HTTP 에러 본문의 {@code msg_cd}. 본문이 없거나 JSON이 아니면 {@code null} — 절대 던지지 않는다. */
     static String codeOf(RuntimeException e) {
         if (!(e instanceof RestClientResponseException failure)) {

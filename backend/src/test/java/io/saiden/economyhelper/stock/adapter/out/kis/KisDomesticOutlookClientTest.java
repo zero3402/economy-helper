@@ -205,6 +205,18 @@ class KisDomesticOutlookClientTest extends WireMockTest {
     }
 
     @Test
+    @DisplayName("목표가가 KIS 초당 한도로 빠졌으면 반쪽을 담지 않고 던진다 — 담으면 그 줄이 12시간 「없음」으로 굳는다")
+    void doesNotCacheAHalfOutlookWhenALegFailedForNow() {
+        // 재시도까지 다 쓴 EGW00201 — 「없는 값」이 아니라 「잠시 뒤」다
+        server.stubFor(get(urlPathEqualTo(OPINION)).willReturn(aResponse().withStatus(500)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"rt_cd\":\"1\",\"msg_cd\":\"EGW00201\",\"msg1\":\"초당 거래건수를 초과하였습니다.\"}")));
+        stub(DIVIDEND, SAMSUNG_DIVIDENDS);
+
+        assertThatThrownBy(() -> client.outlook("005930", false)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
     @DisplayName("투자의견이 죽어도 배당은 살린다 — 반대 방향도 같다")
     void keepsTheDividendWhenTheOpinionFails() {
         server.stubFor(get(urlPathEqualTo(OPINION)).willReturn(aResponse().withStatus(500)));

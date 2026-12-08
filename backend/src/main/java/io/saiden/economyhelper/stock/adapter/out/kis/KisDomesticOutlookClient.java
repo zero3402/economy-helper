@@ -192,6 +192,11 @@ public class KisDomesticOutlookClient implements DomesticOutlookClient {
         if (!target.succeeded() && !dividend.succeeded()) {
             rethrowFirstFailure(target, dividend);
         }
+        // ⚠️ 한쪽이 **잠시의 실패**(우리 문 혼잡·KIS 초당 한도)로 빠졌으면 반쪽을 담지 않고 던진다 — 담으면 그 칸이
+        //    12시간 「없음」으로 굳는다. 브리핑이 KIS 호출을 몰아 문 대기 20초를 넘기면 그날 목표가 줄이 통째로 사라졌다.
+        //    전망은 보충이라 이번 답에서 그 줄들만 빠진다
+        rethrowIfFailedForNow(target);
+        rethrowIfFailedForNow(dividend);
         // 비어도 돌려준다 — 값이라 캐시된다(ETF·ETN이 늘 그렇다).
         // 실적발표일은 어느 엔드포인트도 주지 않는다. 국내에 무료 출처가 없어 null로 남고, 화면은 그 줄을 안 적는다
         return new StockOutlook(null, target.value(), dividend.value());
@@ -238,6 +243,12 @@ public class KisDomesticOutlookClient implements DomesticOutlookClient {
      *
      * <p>부를 자리에서 「성공한 것이 하나도 없다」를 이미 확인하므로 실패가 적어도 하나는 있다.
      */
+    private static void rethrowIfFailedForNow(Fetched<?> call) {
+        if (call.failure() != null && KisHeaders.failedForNow(call.failure())) {
+            throw call.failure();
+        }
+    }
+
     private static void rethrowFirstFailure(Fetched<?>... calls) {
         RuntimeException first = null;
         for (Fetched<?> call : calls) {
