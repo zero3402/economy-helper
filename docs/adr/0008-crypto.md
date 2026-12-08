@@ -50,3 +50,5 @@
 | **418** | Render에서 실제로 받았다. 우리 사용량은 조회당 1회 · 가중치 2 · 한도 분당 1,200 — 남은 설명은 공용 출구 IP뿐이다 |
 | **IP 한도 공유** | `api` ↔ `data-api`를 번갈아 물으니 `x-mbx-used-weight-1m`이 2 · 4 · 6 · 8로 이어졌다. 네 호스트가 같은 `/api/v3` 응답을 준다 |
 | **브레이커 시간 창** (2026-10-13) | **실측이 아니라 코드로 판단한 것이다.** 운영 로그 없이 설정(창 10건 · 50% · 재시도 2회가 브레이커 바깥)을 따라가 「하루 한 번의 일시 실패 + 재시도 성공」 다섯 쌍이면 열린다는 것을 `ResilienceConfigTest.binanceBreakerIgnoresSparseTransientFailures`로 재현했다. 배포 뒤 `[crypto] 바이낸스 … 조회 실패` 로그의 원인 분포를 받으면 여기에 적는다 |
+| **묶음 404** (2026-12-08) | `/v1/ticker?markets=KRW-NOPEXX`와 `?markets=KRW-BTC,KRW-NOPEXX` 둘 다 404 `{"error":{"name":404,"message":"Code not found"}}` — 모르는 마켓 하나에 **묶음 전체**가 실패한다. 6시간 목록 캐시에 상장폐지 코인이 남으면 브리핑 코인 칸이 통째로 빠지므로 `UnknownMarket`으로 갈라 목록을 버리고 한 번만 다시 묻는다. 그날 원화 마켓은 305개였다 |
+| **바이낸스 400의 종류** (2026-12-08) | `symbols=["BTCUSDT","USDTUSDT"]` → 400 `-1121 Invalid symbol.`, `symbols=["btcusdt"]` → 400 `-1100 Illegal characters…`. 400만 보고 「미상장」으로 읽으면 깨진 요청이 미상장으로 숨는다 — 본문 코드로 가른다 |

@@ -53,3 +53,8 @@
 - 매체의 「Most Read」 페이지도 전부 403/404였다.
 - CoinDesk의 「Nvidia shares rise after earnings top estimates」가 코인으로 분류됐다(받아들인 대가).
 - 카테고리 구분 없이 전체 상위 N건을 뽑던 때는 코인 뉴스가 하나도 안 나가는 날이 있었다.
+
+| 항목 | 관찰 |
+|---|---|
+| **HN 호스트** (2026-12-08) | BBC 피드 링크는 `bbc.co.uk`인데 HN 7일 창에는 `bbc.com` 44건 · `bbc.co.uk` 14건, 지금 피드 기사와 맞는 것은 7건 대 2건이었다 — 매체의 호스트 전부로 묻는다 |
+| **cryptography** (2026-12-08) | Decrypt 「NSA weighs security clearances for AI cryptography research」가 `crypto` 낱말 머리에 걸려 코인 자리에 섰다 — `cryptograph`를 먼저 지운다. `nft`는 세 글자라 낱말 전체만 맞아 `NFTs`를 놓쳐 `nfts`를 더했다 |

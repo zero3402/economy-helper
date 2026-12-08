@@ -49,3 +49,6 @@
 | **수집량** (2026-08-27, 운영 코드 경로, 당시 매체 — 지금 매체로는 아직 다시 재지 않았다) | 24시간 안에 코인 45건 · 경제 125건(AP 98 · BBC 18 · Investing 5 · CNBC · Yahoo 4 · CoinDesk 19 · Cointelegraph 19 · Investing 암호화폐 7). 경제 125건 중 코인 오분류 0건. 수집량이 이상하면 이 숫자와 비교한다 |
 | **끝 슬래시** | CoinDesk를 `.../outboundfeeds/rss/`로 적으면 308 → 15바이트 `Redirecting...` → `SAXParseException`으로 수집 0건이 됐는데, 골든·단위 테스트는 초록이었다(실물 감사가 잡았다). `curl -L`로 재면 리다이렉트를 따라가서 200으로 보인다 |
 | **HTML 엔티티** (2026-10-03) | 「S&amp;amp;P」 · 「&lt;p&gt;」가 화면에 그대로 찍히던 것을 고쳤다 |
+| **지금 매체 재측** (2026-12-08 08:18~08:26 UTC, 앱 UA) | 8곳 모두 200, 모든 링크가 자사 호스트. 24시간 안 CNBC 2 · BBC 18/51 · Guardian 19 · DW 1 · AP 100 · CoinDesk 21/25 · The Block 18/19 · Decrypt 14/36. 시간대 없는 pubDate는 **0건**이라 그 보정(Investing.com용)을 지웠다. CoinDesk `/rss/`는 이날 308이 아니라 200이었고, 1분에 두 번 받자 429(`x-vercel-mitigated: deny`)가 3분 넘게 갔다. CNBC·CoinDesk·Decrypt는 `Content-Type`에 charset이 없다 |
+| **Guardian 꼬리** (2026-12-08) | 40건 전부 요약이 `Continue reading...`로 끝나 번역·낱말 매칭에 끼었다 — 뗀다 |
+| **본문의 `<`** (2026-12-08, 코드 검토) | 엔티티를 푼 뒤 `<…>`를 통째로 지워 `rates &lt; 5% while CPI &gt; 3%`가 `rates 3%`가 됐다(이날 실물엔 0건). 태그 모양(`<` 뒤 영문·`/`·`!`)만 지운다 |
