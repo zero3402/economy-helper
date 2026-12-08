@@ -50,6 +50,9 @@ public enum NewsCategory {
         return TERMS.stream().anyMatch(group -> group.matches(haystack)) ? CRYPTO : ECONOMY;
     }
 
+    /** 코인이 아닌데 {@code crypto}로 시작하는 낱말의 머리 — 암호학. */
+    private static final String NOT_COIN = "cryptograph";
+
     /**
      * 코인 낱말 — <b>개념마다 한 묶음이다</b>({@link KeywordGroup}).
      *
@@ -62,9 +65,6 @@ public enum NewsCategory {
      * <p>{@code defi}·{@code tether}처럼 위험한 낱말이 빠져도 손실이 작다 — 그 주제의 기사는
      * {@code crypto}·{@code blockchain}·{@code stablecoin} 가운데 하나를 거의 반드시 적는다.
      */
-    /** 코인이 아닌데 {@code crypto}로 시작하는 낱말의 머리 — 암호학. */
-    private static final String NOT_COIN = "cryptograph";
-
     private static final List<KeywordGroup> TERMS = List.of(
             KeywordGroup.of("bitcoin", "btc"),
             KeywordGroup.of("ethereum"),
