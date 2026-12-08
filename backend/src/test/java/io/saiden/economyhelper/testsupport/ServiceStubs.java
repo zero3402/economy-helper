@@ -8,6 +8,8 @@ import io.saiden.economyhelper.fx.domain.FxRate;
 import io.saiden.economyhelper.news.application.NewsFacade;
 import io.saiden.economyhelper.news.domain.NewsItem;
 import io.saiden.economyhelper.shared.domain.DailyBar;
+import io.saiden.economyhelper.stock.application.Answer;
+import io.saiden.economyhelper.stock.application.Series;
 import io.saiden.economyhelper.stock.application.StockListings;
 import io.saiden.economyhelper.stock.application.StockService;
 import io.saiden.economyhelper.stock.application.port.out.ListingSource;

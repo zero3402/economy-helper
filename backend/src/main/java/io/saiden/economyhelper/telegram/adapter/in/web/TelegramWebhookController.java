@@ -13,6 +13,7 @@ import io.saiden.economyhelper.news.domain.NewsItem;
 import io.saiden.economyhelper.shared.support.Concurrently;
 import io.saiden.economyhelper.shared.support.FailureReason;
 import io.saiden.economyhelper.shared.support.Outage;
+import io.saiden.economyhelper.stock.application.Answer;
 import io.saiden.economyhelper.stock.application.StockService;
 import io.saiden.economyhelper.stock.domain.StockOutlook;
 import io.saiden.economyhelper.stock.domain.StockQuote;
@@ -380,7 +381,7 @@ public class TelegramWebhookController {
      * <b>열쇠가 없는 답만 빠진다</b> — 색인에도 없어 공공데이터포털 이름 검색으로만 찾은 경우다.
      * 그때도 답은 그대로 나간다.
      */
-    private Supplier<Optional<ChartImage>> stockChart(StockService.Answer answer) {
+    private Supplier<Optional<ChartImage>> stockChart(Answer answer) {
         if (answer.series() == null) {
             return null;
         }
@@ -474,7 +475,7 @@ public class TelegramWebhookController {
      * 미국 종목이면 원화도 함께 보여준다. 환율 조회가 실패하면 달러만 나간다 — 환산을 못 한다고
      * 시세 자체를 막을 이유가 없다. ⚠️ <b>미국 종목일 때만 환율을 묻는다</b>({@link #fxFor}).
      */
-    private Reply stockReply(StockService.Answer answer) {
+    private Reply stockReply(Answer answer) {
         // 전망이 없으면 빈 맵 — 그러면 그 줄이 아예 안 적힌다
         Map<StockQuote, StockOutlook> outlooks = answer.outlook() == null
                 ? Map.of()

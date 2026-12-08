@@ -13,7 +13,9 @@ import io.saiden.economyhelper.news.application.NewsFacade;
 import io.saiden.economyhelper.news.domain.NewsItem;
 import io.saiden.economyhelper.shared.domain.DailyBar;
 import io.saiden.economyhelper.shared.domain.Price;
-import io.saiden.economyhelper.stock.application.StockService.Answer;
+import io.saiden.economyhelper.stock.application.Answer;
+import io.saiden.economyhelper.stock.application.Series;
+import io.saiden.economyhelper.stock.application.Unavailable;
 import io.saiden.economyhelper.stock.application.StockService;
 import io.saiden.economyhelper.stock.domain.StockQuote;
 import io.saiden.economyhelper.stock.domain.StockSource;
@@ -225,7 +227,7 @@ class TelegramWebhookControllerTest {
         StockService down = new StockStub() {
             @Override
             public Optional<Answer> answer(String query) {
-                throw new StockService.Unavailable("종목 005930", new IllegalStateException("연결 거부"));
+                throw new Unavailable("종목 005930", new IllegalStateException("연결 거부"));
             }
         };
         var controller = defaultController(facade(Optional.empty()), crypto(Optional.empty()),
@@ -340,11 +342,11 @@ class TelegramWebhookControllerTest {
         StockService stock = new StockStub() {
             @Override
             public Optional<Answer> answer(String query) {
-                return Optional.of(new Answer(match, null, StockService.Series.domesticStock("005930")));
+                return Optional.of(new Answer(match, null, Series.domesticStock("005930")));
             }
 
             @Override
-            public List<DailyBar> dailyBarsOf(StockService.Series requested) {
+            public List<DailyBar> dailyBarsOf(Series requested) {
                 // ⚠️ **방식이 아니라 성질을 본다** — 조회는 글 발송과 겹치므로 지켜야 할 것은
                 //    「조회가 첫 글을 늦추지 않는다」다.
                 //    그래서 여기서 글이 나갈 때까지 기다린다: 구현이 글을 이 조회 뒤로 미뤘다면
@@ -1034,11 +1036,11 @@ class TelegramWebhookControllerTest {
             @Override
             public Optional<Answer> answer(String query) {
                 return Optional.of(new Answer(quote, null,
-                        StockService.Series.domesticStock("005930")));
+                        Series.domesticStock("005930")));
             }
 
             @Override
-            public List<DailyBar> dailyBarsOf(StockService.Series requested) {
+            public List<DailyBar> dailyBarsOf(Series requested) {
                 return series;
             }
         };

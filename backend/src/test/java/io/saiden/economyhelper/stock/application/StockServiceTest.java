@@ -114,7 +114,7 @@ class StockServiceTest {
         StockService service = service(List.of(down(StockSource.KIS), down(StockSource.DATA_GO)),
                 List.of(), noResolver());
 
-        assertThatThrownBy(() -> service.answer("005930")).isInstanceOf(StockService.Unavailable.class);
+        assertThatThrownBy(() -> service.answer("005930")).isInstanceOf(Unavailable.class);
     }
 
     @Test
@@ -132,7 +132,7 @@ class StockServiceTest {
         StockService service = service(List.of(domestic(StockSource.KIS, Map.of())), List.of(), noResolver(),
                 deadNames, deadIndex);
 
-        assertThatThrownBy(() -> service.answer("삼성전자")).isInstanceOf(StockService.Unavailable.class);
+        assertThatThrownBy(() -> service.answer("삼성전자")).isInstanceOf(Unavailable.class);
     }
 
     @Test
@@ -144,7 +144,7 @@ class StockServiceTest {
         StockService service = service(List.of(domestic(StockSource.KIS, Map.of())), List.of(), noResolver(),
                 names, listings(SAMSUNG));
 
-        assertThatThrownBy(() -> service.answer("없는이름")).isInstanceOf(StockService.Unavailable.class);
+        assertThatThrownBy(() -> service.answer("없는이름")).isInstanceOf(Unavailable.class);
     }
 
     @Test
@@ -176,7 +176,7 @@ class StockServiceTest {
         StockService service = service(List.of(down(StockSource.KIS), domestic(StockSource.DATA_GO, Map.of())),
                 List.of(), noResolver());
 
-        assertThatThrownBy(() -> service.answer("005930")).isInstanceOf(StockService.Unavailable.class);
+        assertThatThrownBy(() -> service.answer("005930")).isInstanceOf(Unavailable.class);
     }
 
     @Test
@@ -185,7 +185,7 @@ class StockServiceTest {
         StockService service = service(List.of(), List.of(downUs(StockSource.KIS), downUs(StockSource.FMP)),
                 resolver(new ResolvedStock("US", "STOCK", "AAPL", "애플")));
 
-        assertThatThrownBy(() -> service.answer("애플")).isInstanceOf(StockService.Unavailable.class);
+        assertThatThrownBy(() -> service.answer("애플")).isInstanceOf(Unavailable.class);
     }
 
     @Test
@@ -512,11 +512,11 @@ class StockServiceTest {
                 resolver(new ResolvedStock("KR", "STOCK", null, "TIME 미국나스닥100액티브")), names,
                 listings(TIME_NASDAQ, KODEX_NASDAQ));
 
-        StockService.Answer answer = service.answer("타임나스닥100").orElseThrow();
+        Answer answer = service.answer("타임나스닥100").orElseThrow();
 
         assertThat(answer.quote().name()).isEqualTo("TIME 미국나스닥100액티브");
         assertThat(answer.quote().realtime()).as("색인이 코드를 주므로 KIS 실시간이다").isTrue();
-        assertThat(answer.series()).as("코드가 있으니 차트가 붙는다").isEqualTo(StockService.Series.domesticStock("426030"));
+        assertThat(answer.series()).as("코드가 있으니 차트가 붙는다").isEqualTo(Series.domesticStock("426030"));
         assertThat(kis.asked).containsExactly("426030");
         assertThat(names.asked).as("색인에서 찾았으면 공공데이터포털은 부르지 않는다").isEmpty();
     }
@@ -760,7 +760,7 @@ class StockServiceTest {
 
         assertThatThrownBy(() -> service.answer("애플"))
                 .as("틀린 값보다 「잠시 후 다시」다 — 해석기가 살아 있었다면 AAPL이었다")
-                .isInstanceOf(StockService.Unavailable.class);
+                .isInstanceOf(Unavailable.class);
         assertThat(kis.asked).as("부분일치한 ETF의 시세를 묻지 않는다").isEmpty();
     }
 
@@ -772,7 +772,7 @@ class StockServiceTest {
                 new StockResolver(TestGemini.failing(), new ObjectMapper()),
                 new RecordingNames(Map.of()), listings(NAVER, SAMSUNG));
 
-        assertThatThrownBy(() -> service.answer("네이버")).isInstanceOf(StockService.Unavailable.class);
+        assertThatThrownBy(() -> service.answer("네이버")).isInstanceOf(Unavailable.class);
     }
 
     @Test

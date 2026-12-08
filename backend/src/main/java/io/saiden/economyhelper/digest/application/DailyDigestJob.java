@@ -16,6 +16,8 @@ import io.saiden.economyhelper.news.domain.NewsItem;
 import io.saiden.economyhelper.shared.domain.DailyBar;
 import io.saiden.economyhelper.shared.support.Concurrently;
 import io.saiden.economyhelper.shared.support.FailureReason;
+import io.saiden.economyhelper.stock.application.Answer;
+import io.saiden.economyhelper.stock.application.Series;
 import io.saiden.economyhelper.stock.application.StockService;
 import io.saiden.economyhelper.stock.domain.StockOutlook;
 import io.saiden.economyhelper.stock.domain.StockQuote;
@@ -133,8 +135,8 @@ public class DailyDigestJob extends TriggerableJob {
         List<String> uncertain = new ArrayList<>();
 
         // 통 하나 안에서 글과 차트가 나눠 쓰는 값들
-        Once<List<StockService.Answer>> domestic = Once.of(() -> stockService.answersOf(stockCodes));
-        Once<List<StockService.Answer>> american = Once.of(() -> stockService.usAnswersOf(usSymbols));
+        Once<List<Answer>> domestic = Once.of(() -> stockService.answersOf(stockCodes));
+        Once<List<Answer>> american = Once.of(() -> stockService.usAnswersOf(usSymbols));
         Once<List<CryptoQuote>> coins = Once.of(() -> cryptoService.quotesOf(cryptoMarkets));
 
         // ⚠️ 여기부터 release 판단까지는 **무엇이 새어도 슬롯을 되돌려야 한다.** section()이
@@ -171,8 +173,8 @@ public class DailyDigestJob extends TriggerableJob {
      * 네 통을 겹쳐 모아 순서대로 보낸다. 슬롯 되돌림은 부르는 쪽({@link #execute})의 몫이다 —
      * 그래서 환율 조회도 여기서 한다. 그 그물 밖에서 부르면 거기서 샌 것이 슬롯을 잡아 둔 채 끝난다.
      */
-    private void collectAndSend(Once<List<StockService.Answer>> domestic,
-                                Once<List<StockService.Answer>> american, Once<List<CryptoQuote>> coins,
+    private void collectAndSend(Once<List<Answer>> domestic,
+                                Once<List<Answer>> american, Once<List<CryptoQuote>> coins,
                                 List<String> delivered, List<DigestResult.Failure> failed,
                                 List<String> uncertain) {
         // 환율은 세 통이 함께 쓴다 — 한 번만 조회해 증시·코인 통까지 들고 간다. 통마다
@@ -192,8 +194,8 @@ public class DailyDigestJob extends TriggerableJob {
                 //    시세와 일봉으로 따로(호출 사이 1초) 쓰는 사이 1분 시세 캐시가 식어 호출을 다시
                 //    태우고, 글의 값과 차트 캡션이 서로 다른 조회에서 온다
                 section("증시", () -> {
-                    List<StockService.Answer> kr = domestic.get();
-                    List<StockService.Answer> us = american.get();
+                    List<Answer> kr = domestic.get();
+                    List<Answer> us = american.get();
                     return stockMessage(Concurrently.await(fx), kr, us);
                 }, () -> stockCharts(domestic.get(), american.get())),
                 section("코인", () -> {
@@ -297,11 +299,11 @@ public class DailyDigestJob extends TriggerableJob {
      * (설정 그대로면 지수 넷 + 국내 종목 + 미국 종목 둘). 발송 창이 두 시간이라 문제가 되지
      * 않고, 12시간 캐시가 그것을 하루 한 번으로 눌러 준다.
      */
-    private List<DigestMessage.Chart> stockCharts(List<StockService.Answer> domestic,
-                                                  List<StockService.Answer> american) {
+    private List<DigestMessage.Chart> stockCharts(List<Answer> domestic,
+                                                  List<Answer> american) {
         List<DigestMessage.Chart> charts = new ArrayList<>();
         for (Index index : indexNames) {
-            charts.add(chartOf(index.name(), null, StockService.Series.domesticIndex(index.name())));
+            charts.add(chartOf(index.name(), null, Series.domesticIndex(index.name())));
         }
         // 글이 쓴 그 답을 그대로 받는다 — 다시 조회하면 캡션이 다른 조회의 값을 말할 수 있다
         charts.addAll(chartsOf(domestic));
@@ -310,9 +312,9 @@ public class DailyDigestJob extends TriggerableJob {
     }
 
     /** 답마다 차트 한 장 — <b>열쇠가 없는 것만 빠진다.</b> 단위는 시세가 든 통화 그대로다. */
-    private List<DigestMessage.Chart> chartsOf(List<StockService.Answer> answers) {
+    private List<DigestMessage.Chart> chartsOf(List<Answer> answers) {
         List<DigestMessage.Chart> charts = new ArrayList<>();
-        for (StockService.Answer answer : answers) {
+        for (Answer answer : answers) {
             if (answer.series() == null) {
                 continue;
             }
@@ -345,7 +347,7 @@ public class DailyDigestJob extends TriggerableJob {
         }
     }
 
-    private DigestMessage.Chart chartOf(String subject, String unit, StockService.Series series) {
+    private DigestMessage.Chart chartOf(String subject, String unit, Series series) {
         return chartOf(subject, unit, () -> stockService.dailyBarsOf(series));
     }
 
@@ -406,8 +408,8 @@ public class DailyDigestJob extends TriggerableJob {
      *
      * @param fx 미국 종목의 원화 환산에 쓸 환율. {@code null}이면 달러로만 나간다
      */
-    private DigestMessage stockMessage(FxRate fx, List<StockService.Answer> domestic,
-                                       List<StockService.Answer> american) {
+    private DigestMessage stockMessage(FxRate fx, List<Answer> domestic,
+                                       List<Answer> american) {
         List<StockQuote> quotes = new ArrayList<>(stockService.indicesOf(indexNames));
         // 종목에만 전망이 붙는다 — 지수에는 목표주가를 낼 주체가 없어 StockService가 걸러낸다.
         // 국내와 미국을 한 지도에 담는다: 화면은 무리로 가르지만 전망은 종목마다 붙는다
@@ -418,9 +420,9 @@ public class DailyDigestJob extends TriggerableJob {
     }
 
     /** 받은 답을 시세 목록과 전망 지도로 나눠 담는다 — 국내와 미국이 같은 모양이라 한 자리다. */
-    private static void collect(List<StockService.Answer> answers, List<StockQuote> quotes,
+    private static void collect(List<Answer> answers, List<StockQuote> quotes,
                                 Map<StockQuote, StockOutlook> outlooks) {
-        for (StockService.Answer answer : answers) {
+        for (Answer answer : answers) {
             quotes.add(answer.quote());
             if (answer.outlook() != null) {
                 outlooks.put(answer.quote(), answer.outlook());

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
  *
  * <p><b>왜 필요한가.</b> KIS는 미국 종목을 조회할 때 거래소 코드({@code EXCD})를 요구하는데
  * 사용자도 LLM도 그걸 주지 않는다. 그래서 NAS → NYS → AMS 순으로 물어보는데
- * ({@code KisStockApi.usStock}) 그 탐색이 조회 한 번을 <b>최대 세 번</b>으로 만든다.
+ * ({@code KisUsQuotes.usStock}) 그 탐색이 조회 한 번을 <b>최대 세 번</b>으로 만든다.
  * 초당 1건 한도라 한 번이 곧 1초다.
  *
  * <p><b>거래소는 바뀌지 않는다.</b> 한 번 찾으면 그 뒤로는 물어볼 것이 없다 —

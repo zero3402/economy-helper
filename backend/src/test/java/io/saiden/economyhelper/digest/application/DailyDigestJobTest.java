@@ -16,7 +16,8 @@ import io.saiden.economyhelper.news.application.NewsFacade;
 import io.saiden.economyhelper.news.domain.NewsItem;
 import io.saiden.economyhelper.shared.domain.DailyBar;
 import io.saiden.economyhelper.shared.domain.Price;
-import io.saiden.economyhelper.stock.application.StockService.Answer;
+import io.saiden.economyhelper.stock.application.Answer;
+import io.saiden.economyhelper.stock.application.Series;
 import io.saiden.economyhelper.stock.application.StockService;
 import io.saiden.economyhelper.stock.domain.StockQuote;
 import io.saiden.economyhelper.stock.domain.StockSource;
@@ -510,7 +511,7 @@ class DailyDigestJobTest {
         }
 
         @Override
-        public List<DailyBar> dailyBarsOf(StockService.Series series) {
+        public List<DailyBar> dailyBarsOf(Series series) {
             return kospiBars();
         }
     }
@@ -562,7 +563,7 @@ class DailyDigestJobTest {
             //    넣으므로, 오버라이드하지 않으면 차트 경로가 **삼켜진 NPE로** 돈다 —
             //    테스트는 초록인데 지수 차트를 아무도 안 보는 상태가 된다
             @Override
-            public List<DailyBar> dailyBarsOf(StockService.Series series) {
+            public List<DailyBar> dailyBarsOf(Series series) {
                 return indicesAlive ? kospiBars() : List.of();
             }
         };
