@@ -4,7 +4,6 @@ import java.text.Normalizer;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
  * 사용자가 친 검색어를 비교 가능한 형태로 다듬는다.
@@ -28,14 +27,15 @@ import java.util.regex.Pattern;
  */
 public final class QueryNormalizer {
 
-    /** 종목명·코인명에 없는 문자는 전부 버린다 — 공백·따옴표·물음표 따위가 매칭을 방해한다. */
-    private static final Pattern NOISE = Pattern.compile("[^0-9a-z가-힣]");
+    /** 종목명·코인명에 쓰는 글자 — 숫자·영문 소문자·한글 음절. 나머지(공백·따옴표·물음표 따위)는 매칭을 방해해 버린다. */
+    private static boolean isNameChar(int c) {
+        return Chars.isAsciiDigit(c) || Chars.isAsciiLower(c) || Chars.isHangulSyllable(c);
+    }
 
-    /** {@code /news} 토큰은 낱말 안의 {@code &}·{@code .}·{@code -}를 지킨다 — {@link #searchSurface}. */
-    private static final Pattern SEARCH_NOISE = Pattern.compile("[^0-9a-z가-힣&.\\-]");
-
-    /** 토큰 앞뒤에 붙은 기호 — {@code U.S.}의 끝 점, {@code -금리}의 앞 하이픈. */
-    private static final Pattern EDGE_SYMBOLS = Pattern.compile("^[&.\\-]+|[&.\\-]+$");
+    /** {@code /news} 토큰이 낱말 안에서 지키는 기호 — {@link #searchSurface}. */
+    private static boolean isWordSymbol(int c) {
+        return c == '&' || c == '.' || c == '-';
+    }
 
     /**
      * 검색어에 얹히는 군더더기. <b>길이 내림차순으로 본다</b> — {@code 현재가}보다 {@code 가}가
@@ -108,8 +108,9 @@ public final class QueryNormalizer {
             return "";
         }
         String unified = Normalizer.normalize(token.strip(), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
-        String kept = SEARCH_NOISE.matcher(unified).replaceAll("");
-        return EDGE_SYMBOLS.matcher(kept).replaceAll("");
+        String kept = Chars.keep(unified, c -> isNameChar(c) || isWordSymbol(c));
+        // 토큰 앞뒤에 붙은 기호만 뗀다 — U.S.의 끝 점, -금리의 앞 하이픈
+        return Chars.trim(kept, QueryNormalizer::isWordSymbol);
     }
 
     /**
@@ -134,7 +135,7 @@ public final class QueryNormalizer {
             return "";
         }
         String unified = Normalizer.normalize(text.strip(), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
-        return NOISE.matcher(unified).replaceAll("");
+        return Chars.keep(unified, QueryNormalizer::isNameChar);
     }
 
     /**

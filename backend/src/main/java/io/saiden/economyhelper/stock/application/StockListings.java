@@ -1,6 +1,7 @@
 package io.saiden.economyhelper.stock.application;
 
 import io.saiden.economyhelper.config.EconomyHelperProperties;
+import io.saiden.economyhelper.shared.support.Chars;
 import io.saiden.economyhelper.shared.support.FailureReason;
 import io.saiden.economyhelper.shared.support.QueryNormalizer;
 import io.saiden.economyhelper.stock.application.port.out.ListingSource;
@@ -15,8 +16,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,9 +56,6 @@ import org.springframework.stereotype.Component;
 public class StockListings {
 
     private static final Logger log = LoggerFactory.getLogger(StockListings.class);
-
-    /** 숫자·영문·한글 무리 하나가 토큰 하나다. 정규화 뒤라 다른 문자는 없다. */
-    private static final Pattern TOKEN = Pattern.compile("[0-9]+|[a-z]+|[가-힣]+");
 
     /** 부분일치를 받는 가장 짧은 질의(정규화 뒤 글자 수). 이보다 짧으면 이름이 딱 맞는 상장만 답한다. */
     private static final int MIN_PARTIAL_LENGTH = 2;
@@ -193,13 +189,34 @@ public class StockListings {
         return tokens.stream().allMatch(name::contains);
     }
 
+    /** 숫자·영문·한글 무리 하나가 토큰 하나다. 정규화 뒤라 다른 문자는 없다. */
     private static List<String> tokens(String normalized) {
+        // 숫자·영문 소문자·한글 음절이 같은 종류로 이어지는 덩어리들 — 그 밖의 글자는 경계다
         List<String> tokens = new ArrayList<>();
-        Matcher matcher = TOKEN.matcher(normalized);
-        while (matcher.find()) {
-            tokens.add(matcher.group());
+        int start = 0;
+        int kind = 0;
+        for (int i = 0; i <= normalized.length(); i++) {
+            int current = i < normalized.length() ? kindOf(normalized.charAt(i)) : 0;
+            if (current != kind) {
+                if (kind != 0) {
+                    tokens.add(normalized.substring(start, i));
+                }
+                start = i;
+                kind = current;
+            }
         }
         return tokens;
+    }
+
+    /** 0은 덩어리에 안 드는 글자다. */
+    private static int kindOf(char c) {
+        if (Chars.isAsciiDigit(c)) {
+            return 1;
+        }
+        if (Chars.isAsciiLower(c)) {
+            return 2;
+        }
+        return Chars.isHangulSyllable(c) ? 3 : 0;
     }
 
     /** 이름을 한 번 정규화해 둔 상장 — 조회마다 4천 번 정규화하지 않기 위해서다. */

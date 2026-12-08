@@ -1,9 +1,8 @@
 package io.saiden.economyhelper.stock.domain;
 
+import io.saiden.economyhelper.shared.support.Chars;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 클래스 주식 티커 — 티커 1~5자 + 구분자 + 클래스 1~2자({@code BRK.B}·{@code bf-b}·{@code BRK/B}).
@@ -16,14 +15,27 @@ import java.util.regex.Pattern;
  */
 public record ClassShare(String ticker, String klass) {
 
+    private static final int MAX_TICKER = 5;
+    private static final int MAX_CLASS = 2;
+    private static final String SEPARATORS = "./-";
     /** 끝에 붙은 물음표 같은 군더더기 하나는 허용한다({@code BRK.B?}). */
-    private static final Pattern SHAPE = Pattern.compile("([A-Z]{1,5})[./-]([A-Z]{1,2})[?!.,]?");
+    private static final String TRAILING = "?!.,";
 
     /** 토큰 하나가 클래스 주식 모양이면 그것. 대소문자는 가리지 않는다. */
     public static Optional<ClassShare> of(String token) {
-        Matcher matcher = SHAPE.matcher(token.toUpperCase(Locale.ROOT));
-        return matcher.matches()
-                ? Optional.of(new ClassShare(matcher.group(1), matcher.group(2)))
+        // 대문자로 먼저 바꾼다 — ı·ſ·ß처럼 대문자가 되며 모양이 바뀌는 글자도 예전과 같게 판정한다
+        String text = token.toUpperCase(Locale.ROOT);
+        int tickerEnd = Chars.skipWhile(text, 0, Chars::isAsciiUpper);
+        if (tickerEnd < 1 || tickerEnd > MAX_TICKER || tickerEnd >= text.length()
+                || SEPARATORS.indexOf(text.charAt(tickerEnd)) < 0) {
+            return Optional.empty();
+        }
+        int classEnd = Chars.skipWhile(text, tickerEnd + 1, Chars::isAsciiUpper);
+        int classLength = classEnd - tickerEnd - 1;
+        boolean tailOk = classEnd == text.length()
+                || (classEnd == text.length() - 1 && TRAILING.indexOf(text.charAt(classEnd)) >= 0);
+        return classLength >= 1 && classLength <= MAX_CLASS && tailOk
+                ? Optional.of(new ClassShare(text.substring(0, tickerEnd), text.substring(tickerEnd + 1, classEnd)))
                 : Optional.empty();
     }
 

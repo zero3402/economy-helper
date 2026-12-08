@@ -3,6 +3,7 @@ package io.saiden.economyhelper.stock.application;
 import io.saiden.economyhelper.config.EconomyHelperProperties.Index;
 import io.saiden.economyhelper.config.EconomyHelperProperties.UsSymbol;
 import io.saiden.economyhelper.shared.domain.DailyBar;
+import io.saiden.economyhelper.shared.support.Chars;
 import io.saiden.economyhelper.shared.support.Concurrently;
 import io.saiden.economyhelper.shared.support.Outage;
 import io.saiden.economyhelper.shared.support.Failover;
@@ -24,7 +25,6 @@ import io.saiden.economyhelper.stock.domain.StockOutlook;
 import io.saiden.economyhelper.stock.domain.StockQuote;
 import io.saiden.economyhelper.stock.domain.StockSource;
 import java.text.Normalizer;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -664,8 +664,8 @@ public class StockService {
         if (query == null) {
             return Optional.empty();
         }
-        // ⚠️ "\\s+"다 — 자바 문자열의 "\s+"는 공백 한 칸뿐이라 줄바꿈·탭으로 띄운 「brk.b\n주가」를 놓쳤다
-        return Arrays.stream(Normalizer.normalize(query, Normalizer.Form.NFKC).strip().split("\\s+"))
+        // 줄바꿈·탭·전각 공백으로 띄운 「brk.b\n주가」도 낱말로 가른다
+        return Chars.words(Normalizer.normalize(query, Normalizer.Form.NFKC)).stream()
                 .map(ClassShare::of)
                 .flatMap(Optional::stream)
                 .findFirst()

@@ -6,8 +6,8 @@ import io.saiden.economyhelper.crypto.application.port.out.CoinResolver;
 import io.saiden.economyhelper.crypto.domain.ResolvedCoin;
 import io.saiden.economyhelper.infrastructure.llm.GeminiApi;
 import io.saiden.economyhelper.infrastructure.llm.LlmJson;
+import io.saiden.economyhelper.shared.support.Chars;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.Cacheable;
@@ -60,11 +60,12 @@ public class CryptoResolver implements CoinResolver {
      *
      * <p>모양이 다른 답({@code BTC/USDT}·{@code BTC USDT}·{@code 비트코인}·{@code btc})은 「못 가림」이다. 그대로
      * 보내면 쓰레기 심볼마다 바이낸스 IP 가중치를 쓰고(ADR-0008: 자동 밴), 값이라 7일 캐시에 남는다.
+     * 대문자·숫자는 ASCII만이다 — 전각·악센트 글자는 티커가 아니다.
      */
-    private static final Pattern TICKER = Pattern.compile("[A-Z0-9]{1,20}");
+    private static final int MAX_TICKER = 20;
 
     /**
-     * @return LLM이 판단한 코인. 특정하지 못했거나 답이 티커 모양이 아니면({@link #TICKER}) {@link Optional#empty()} —
+     * @return LLM이 판단한 코인. 특정하지 못했거나 답이 티커 모양이 아니면({@link #MAX_TICKER}자 이하의 ASCII 대문자·숫자) {@link Optional#empty()} —
      *         빈손은 {@code unless}가 캐시에 안 담고, 업비트 매칭이 이미 빗나간 뒤라 호출자는 「찾지 못했다」로 답한다
      * @throws LlmJson.Failed LLM이 죽었을 때 — 호출자는 「잠시 후 다시」로 답한다. 예외라 캐시에 담기지 않는다
      */
@@ -102,14 +103,15 @@ public class CryptoResolver implements CoinResolver {
         }
 
         /**
-         * 티커 모양인가({@link #TICKER}).
+         * 티커 모양인가({@link #MAX_TICKER}자 이하의 ASCII 대문자·숫자).
          *
          * <p><b>소문자를 올려 쓰지 않는다.</b> 프롬프트가 대문자 티커를 요구하므로 소문자는 티커가 아니라
          * 자유 글({@code btc or eth}·{@code bitcoin})이 온 신호다 — 올려 쓰면 그 글이 심볼이 돼 바이낸스로 간다.
          */
         boolean isTicker() {
             String ticker = ticker();
-            return ticker != null && TICKER.matcher(ticker).matches();
+            return ticker != null && !ticker.isEmpty() && ticker.length() <= MAX_TICKER
+                    && ticker.chars().allMatch(c -> Chars.isAsciiUpper(c) || Chars.isAsciiDigit(c));
         }
     }
 }
