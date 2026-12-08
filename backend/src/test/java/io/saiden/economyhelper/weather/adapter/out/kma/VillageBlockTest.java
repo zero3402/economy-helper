@@ -16,6 +16,12 @@ class VillageBlockTest {
                 .isEqualByComparingTo("1.0");
         assertThat(VillageBlock.amountOf("50.0mm 이상")).isEqualByComparingTo("50.0");
         assertThat(VillageBlock.amountOf("강수없음")).isEqualByComparingTo("0");
+        assertThat(VillageBlock.amountOf("-999")).as("결측은 999mm가 아니라 모른다").isNull();
+        assertThat(VillageBlock.amountOf("5.")).isEqualByComparingTo("5");
+        assertThat(VillageBlock.amountOf("mm")).isNull();
+        assertThat(KmaRequest.numberOf("-999")).as("결측 기온은 −999℃가 아니다").isNull();
+        assertThat(KmaRequest.numberOf("900")).isNull();
+        assertThat(KmaRequest.numberOf("-12.5")).isEqualByComparingTo("-12.5");
         assertThat(VillageBlock.amountOf("적설없음")).isEqualByComparingTo("0");
         assertThat(VillageBlock.amountOf("")).as("「모른다」는 0이 아니다").isNull();
         assertThat(VillageBlock.amountOf("알수없음")).isNull();

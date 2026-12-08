@@ -111,6 +111,21 @@ class WeatherResolverTest {
     }
 
     @Test
+    @DisplayName("전각 숫자·전각 공백의 「N일 뒤」도 며칠 뒤다 — 키가 같은 「10일 뒤」에 그달 10일이 7일 남았다")
+    void readsDaysLaterThroughFullWidthInput() {
+        assertThat(WeatherResolver.daysLaterAsTyped("１０일 뒤 서울")).contains(10);
+        assertThat(WeatherResolver.daysLaterAsTyped("10일\u3000뒤")).contains(10);
+        assertThat(WeatherResolver.daysLaterAsTyped("3일후")).contains(3);
+        assertThat(WeatherResolver.daysLaterAsTyped("0일 뒤")).contains(0);
+        assertThat(WeatherResolver.daysLaterAsTyped("123일 뒤")).as("세 자리는 날수가 아니다").isEmpty();
+        assertThat(WeatherResolver.daysLaterAsTyped("10일치 서울")).isEmpty();
+        assertThat(WeatherResolver.daysLaterAsTyped("열흘\u3000후")).contains(10);
+        assertThat(WeatherResolver.daysLaterAsTyped("이틀 뒤")).contains(2);
+        assertThat(WeatherResolver.cacheKey("10일\u3000뒤")).isEqualTo(WeatherResolver.cacheKey("10일 뒤"));
+        assertThat(WeatherResolver.cacheKey("서울\u2028내일")).as("유니코드 공백도 한 칸").isEqualTo("서울 내일");
+    }
+
+    @Test
     @DisplayName("요일을 읽어 넘긴다 — 날짜 계산은 코드가 한다")
     void readsTheWeekday() {
         ResolvedPlace resolved = resolve("{\"query\":\"부산광역시\",\"weekday\":1,\"weekOffset\":1}").orElseThrow();

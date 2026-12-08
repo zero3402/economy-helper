@@ -32,6 +32,22 @@ public record WeatherPeriod(LocalDate from, LocalDate to) {
      */
     public static final int MAX_FORECAST_DAYS = 16;
 
+    /**
+     * 예보로 볼 수 있는 <b>마지막 날</b> — 현지 오늘과 UTC 오늘 중 <b>이른 쪽</b>에서 센다.
+     *
+     * <p>Open-Meteo의 상한은 {@code timezone}과 상관없이 <b>UTC 오늘 + 15일</b>이다(2026-12-08 실측:
+     * {@code end_date=2026-12-24} → 400 「allowed range … to 2026-12-23」, {@code timezone=auto}·
+     * {@code Pacific/Kiritimati}·{@code Pacific/Pago_Pago} 모두 같았다). KST 00~09시처럼 현지 날짜가 UTC보다
+     * 앞서면 현지로 센 16일째는 400이 나고, 그 400이 브레이커에 쌓여 마지막 폴백까지 막았다.
+     *
+     * @param today    그 지역의 오늘
+     * @param utcToday 같은 순간의 UTC 오늘
+     */
+    public static LocalDate lastForecastDay(LocalDate today, LocalDate utcToday) {
+        LocalDate earlier = today.isBefore(utcToday) ? today : utcToday;
+        return earlier.plusDays(MAX_FORECAST_DAYS - 1L);
+    }
+
     public WeatherPeriod {
         if (to.isBefore(from)) {
             throw new IllegalArgumentException("끝이 시작보다 앞섭니다: " + from + " ~ " + to);
@@ -44,7 +60,7 @@ public record WeatherPeriod(LocalDate from, LocalDate to) {
      * <p><b>꼬리는 자르되 머리는 자르지 않는다.</b> {@code 오늘부터 20일치}처럼 끝이 상한을
      * 넘으면 볼 수 있는 데까지만 보여 준다 — 화면에 날짜가 그대로 적히므로 어디까지인지
      * 사용자가 본다. 반대로 <b>시작</b>이 상한 너머면 보여 줄 것이 하나도 없으므로 자르지 않고
-     * {@link #beyondForecast(LocalDate)}로 드러낸다. 그때 아무 날이나 채워 답하면 거짓말이 된다.
+     * {@link #startsAfter(LocalDate)}로 드러낸다. 그때 아무 날이나 채워 답하면 거짓말이 된다.
      *
      * @param today      그 지역의 오늘
      * @param date       절대 날짜. {@code null}이면 {@code offsetDays}를 쓴다
@@ -57,7 +73,7 @@ public record WeatherPeriod(LocalDate from, LocalDate to) {
         int length = days == null || days < 1 ? 1 : days;
 
         LocalDate end = start.plusDays(length - 1L);
-        LocalDate limit = today.plusDays(MAX_FORECAST_DAYS - 1L);
+        LocalDate limit = lastForecastDay(today, today);
         // 시작이 이미 상한 너머면 자르지 않는다 — 자르면 to < from이 되어 생성자가 막고,
         // 무엇보다 "볼 수 없다"는 사실이 사라진다
         if (!start.isAfter(limit) && end.isAfter(limit)) {
@@ -82,7 +98,7 @@ public record WeatherPeriod(LocalDate from, LocalDate to) {
                 ? (offset == 0 ? base : base.minusDays(1))
                 : base.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
         LocalDate sunday = first.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
-        LocalDate limit = today.plusDays(MAX_FORECAST_DAYS - 1L);
+        LocalDate limit = lastForecastDay(today, today);
         if (!first.isAfter(limit) && sunday.isAfter(limit)) {
             sunday = limit;
         }
@@ -174,13 +190,16 @@ public record WeatherPeriod(LocalDate from, LocalDate to) {
     }
 
     /**
-     * 시작일이 예보 범위를 벗어났는가 — 그렇다면 보여 줄 것이 하나도 없다.
-     *
-     * <p>호출자는 빈손으로 두지 않고 <b>며칠까지 되는지를 문구에 실어</b> 답한다.
-     * {@code noResults}가 뉴스 창 길이를 문구에 싣는 것과 같은 이유다.
+     * 꼬리를 {@code lastDay}까지로 자른다. <b>시작이 이미 그 너머면 그대로 둔다</b> — 잘라 버리면
+     * 「볼 수 없다」는 사실이 사라진다({@link #startsAfter}로 드러낸다).
      */
-    public boolean beyondForecast(LocalDate today) {
-        return from.isAfter(today.plusDays(MAX_FORECAST_DAYS - 1L));
+    public WeatherPeriod endingBy(LocalDate lastDay) {
+        return !from.isAfter(lastDay) && to.isAfter(lastDay) ? new WeatherPeriod(from, lastDay) : this;
+    }
+
+    /** 시작일이 {@code lastDay} 너머인가 — 그렇다면 보여 줄 것이 하나도 없다. */
+    public boolean startsAfter(LocalDate lastDay) {
+        return from.isAfter(lastDay);
     }
 
     /**

@@ -1,6 +1,7 @@
 package io.saiden.economyhelper.weather.adapter.out.kma;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.saiden.economyhelper.shared.support.Chars;
 import io.saiden.economyhelper.weather.domain.HalfDay;
 import io.saiden.economyhelper.weather.domain.HalfDays;
 import io.saiden.economyhelper.weather.domain.SkyCondition;
@@ -17,8 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -52,9 +51,6 @@ record VillageBlock(Items items) {
             .ofPattern("uuuuMMdd").withResolverStyle(ResolverStyle.STRICT);
     static final DateTimeFormatter BASE_TIME = DateTimeFormatter
             .ofPattern("HHmm").withResolverStyle(ResolverStyle.STRICT);
-
-    /** {@code "1.0mm 미만"}·{@code "30.0~50.0mm"}에서 첫 숫자를 꺼낸다. */
-    private static final Pattern FIRST_NUMBER = Pattern.compile("\\d+(?:\\.\\d+)?");
 
     /** 일 최저·최고는 시각이 아니라 하루에 붙는다 — 축에서 빼서 따로 모은다. */
     private static final String DAILY_LOW = "TMN";
@@ -133,8 +129,28 @@ record VillageBlock(Items items) {
         if (text.contains("강수없음") || text.contains("적설없음")) {
             return BigDecimal.ZERO;
         }
-        Matcher first = FIRST_NUMBER.matcher(text);
-        return first.find() ? new BigDecimal(first.group()) : null;
+        try {
+            // 맨숫자 — 결측(-999)은 null이다. 부호를 떼고 첫 숫자를 읽으면 999mm가 된다
+            return KmaRequest.missing(new BigDecimal(text));
+        } catch (NumberFormatException e) {
+            return firstNumber(text);
+        }
+    }
+
+    /** {@code "1.0mm 미만"}·{@code "30.0~50.0mm"}의 첫 숫자({@code 30.0}). 없으면 {@code null}. */
+    private static BigDecimal firstNumber(String text) {
+        int start = 0;
+        while (start < text.length() && !Chars.isAsciiDigit(text.charAt(start))) {
+            start++;
+        }
+        if (start == text.length()) {
+            return null;
+        }
+        int end = Chars.skipWhile(text, start, Chars::isAsciiDigit);
+        if (end + 1 < text.length() && text.charAt(end) == '.' && Chars.isAsciiDigit(text.charAt(end + 1))) {
+            end = Chars.skipWhile(text, end + 1, Chars::isAsciiDigit);
+        }
+        return KmaRequest.missing(new BigDecimal(text.substring(start, end)));
     }
 
     /** 날짜별 일 최저·최고. <b>둘 다 있어야</b> 그 날을 안다고 본다. */

@@ -185,10 +185,21 @@ final class KmaRequest {
             return null;
         }
         try {
-            return new BigDecimal(value.trim());
+            return missing(new BigDecimal(value.trim()));
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /**
+     * 기상청 결측값 — 활용가이드는 {@code +900} 이상·{@code -900} 이하를 결측으로 둔다({@code -999} 따위).
+     * 그대로 두면 −999℃·999mm가 화면에 나간다. ⚠️ 이 응답 모양은 아직 실측하지 않았다(키가 필요하다).
+     */
+    private static final BigDecimal MISSING_FROM = BigDecimal.valueOf(900);
+
+    /** @return 결측이면 {@code null} */
+    static BigDecimal missing(BigDecimal number) {
+        return number.abs().compareTo(MISSING_FROM) >= 0 ? null : number;
     }
 
     /** {@link #numberOf}의 정수 판 — 확률(%)이 그렇다. */

@@ -256,6 +256,51 @@ class WeatherFacadeTest {
     }
 
     @Test
+    @DisplayName("KST 새벽의 「15일 뒤」는 예보 밖이다 — Open-Meteo 상한은 UTC 오늘+15라 400이 나고 브레이커에 쌓였다")
+    void treatsTheSixteenthLocalDayAsBeyondBeforeUtcCatchesUp() {
+        Geocoder geocoder = new Geocoder();
+        geocoder.answer("서울특별시", "KR", place("서울특별시", "대한민국", 37.56667, 126.97806));
+        // KST 2026-08-20 01:30 = UTC 2026-08-19 16:30 — Open-Meteo가 받는 끝은 2026-09-03이다
+        Clock dawn = Clock.fixed(Instant.parse("2026-08-19T16:30:00Z"), SEOUL);
+        Recording client = new Recording();
+        WeatherFacade facade = new WeatherFacade(resolver(new ResolvedPlace(
+                "서울특별시", "KR", null, null, null, 15, null, null, null, null)), geocoder,
+                new WeatherService(List.of(client), dawn, TestWeather.noHourly()));
+
+        assertThat(facade.search("15일 뒤 서울").reason()).isEqualTo(WeatherFacade.Lookup.Reason.TOO_FAR_AHEAD);
+        assertThat(client.asked).as("상한 너머를 출처에 묻지 않는다").isEmpty();
+    }
+
+    @Test
+    @DisplayName("KST 새벽의 「16일치」는 UTC 상한까지만 묻는다")
+    void clipsSixteenDaysToTheUtcLimitAtDawn() {
+        Geocoder geocoder = new Geocoder();
+        geocoder.answer("서울특별시", "KR", place("서울특별시", "대한민국", 37.56667, 126.97806));
+        Clock dawn = Clock.fixed(Instant.parse("2026-08-19T16:30:00Z"), SEOUL);
+        Recording client = new Recording();
+        WeatherFacade facade = new WeatherFacade(resolver(new ResolvedPlace(
+                "서울특별시", "KR", null, null, null, null, 16, null, null, null)), geocoder,
+                new WeatherService(List.of(client), dawn, TestWeather.noHourly()));
+
+        assertThat(facade.search("16일치 서울").reason()).isEqualTo(WeatherFacade.Lookup.Reason.FOUND);
+        assertThat(client.asked).singleElement()
+                .isEqualTo(new WeatherPeriod(LocalDate.of(2026, 8, 20), LocalDate.of(2026, 9, 3)));
+    }
+
+    @Test
+    @DisplayName("해석기 없이 못 펴는 날짜 말 — 전각 숫자·영어 복수형도 날짜다, 「제주」의 「주」는 아니다")
+    void detectsDateWordsWithoutRegex() {
+        assertThat(WeatherFacade.saysWhen("８/１６ 서울")).as("전각 숫자").isTrue();
+        assertThat(WeatherFacade.saysWhen("Paris weekends")).isTrue();
+        assertThat(WeatherFacade.saysWhen("서울weekend")).isTrue();
+        assertThat(WeatherFacade.saysWhen("다음\u3000주 서울")).isTrue();
+        assertThat(WeatherFacade.saysWhen("내일 미금")).isTrue();
+        assertThat(WeatherFacade.saysWhen("제주")).isFalse();
+        assertThat(WeatherFacade.saysWhen("Weekendville")).as("낱말 전체가 같아야 한다").isFalse();
+        assertThat(WeatherFacade.saysWhen("파리")).isFalse();
+    }
+
+    @Test
     @DisplayName("지오코딩이 던지면 무응답이 아니라 「잠시 후 다시」다 — 캐시 계층(Redis)이 죽어도 답은 나간다")
     void answersUnavailableWhenGeocodingThrows() {
         Geocoder throwing = new Geocoder() {
@@ -446,6 +491,28 @@ class WeatherFacadeTest {
             asked.add(key);
             int at = keys.indexOf(key);
             return at < 0 ? Optional.empty() : Optional.ofNullable(answers.get(at));
+        }
+    }
+
+    /** 물은 기간을 적어 둔다 — 출처에 무엇이 갔는지가 계약이다. */
+    private static final class Recording implements WeatherClient {
+
+        private final List<WeatherPeriod> asked = new ArrayList<>();
+
+        @Override
+        public WeatherSource source() {
+            return WeatherSource.OPEN_METEO;
+        }
+
+        @Override
+        public Weather forecast(GeoLocation place, WeatherPeriod period) {
+            asked.add(period);
+            return new Forecaster().forecast(place, period);
+        }
+
+        @Override
+        public boolean supports(GeoLocation place, WeatherPeriod period, LocalDate today) {
+            return true;
         }
     }
 

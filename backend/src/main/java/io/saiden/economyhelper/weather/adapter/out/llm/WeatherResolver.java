@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.saiden.economyhelper.config.CacheNames;
 import io.saiden.economyhelper.infrastructure.llm.GeminiApi;
 import io.saiden.economyhelper.infrastructure.llm.LlmJson;
+import io.saiden.economyhelper.shared.support.Chars;
 import io.saiden.economyhelper.weather.application.port.out.PlaceResolver;
 import io.saiden.economyhelper.weather.domain.ResolvedPlace;
 import io.saiden.economyhelper.weather.domain.WeatherPeriod;
@@ -11,8 +12,6 @@ import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.Cacheable;
@@ -47,17 +46,12 @@ public class WeatherResolver implements PlaceResolver {
 
     private static final Logger log = LoggerFactory.getLogger(WeatherResolver.class);
 
-    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
-
-    /** {@code 10일 뒤}·{@code 3일후} — 「뒤·후」가 붙어야 한다(「10일치」·「10일」은 아니다). */
-    private static final Pattern DAYS_LATER = Pattern.compile("(?<!\\d)(\\d{1,2})\\s*일\\s*(?:뒤|후)");
-
     /** 하루~열흘의 고유어 — 자리가 곧 일수다. */
     private static final List<String> NATIVE_DAYS =
             List.of("하루", "이틀", "사흘", "나흘", "닷새", "엿새", "이레", "여드레", "아흐레", "열흘");
 
-    private static final Pattern NATIVE_DAYS_LATER =
-            Pattern.compile("(" + String.join("|", NATIVE_DAYS) + ")\\s*(?:뒤|후)");
+    /** 「N일 뒤」의 N은 두 자리까지다 — {@code 123일 뒤}는 날수가 아니다. */
+    private static final int MAX_DAY_DIGITS = 2;
 
     private static final String PROMPT = """
             사용자가 날씨를 묻고 있습니다. 아래 입력에서 **어느 지역**의 **언제** 날씨인지 판단하세요.
@@ -149,12 +143,46 @@ public class WeatherResolver implements PlaceResolver {
      * 나가는데, 「뒤·후」가 붙은 숫자는 사용자가 친 글자에 있는 사실이다. 「10일」·「10일치」는 건드리지 않는다.
      */
     static Optional<Integer> daysLaterAsTyped(String typed) {
-        Matcher digits = DAYS_LATER.matcher(typed);
-        if (digits.find()) {
-            return Optional.of(Integer.parseInt(digits.group(1)));
+        String folded = cacheKey(typed);
+        return digitsLater(folded).or(() -> nativeLater(folded));
+    }
+
+    /** {@code 10일 뒤}·{@code 3일후} — 앞뒤에 다른 숫자가 붙지 않은 한두 자리 수 + 「일」 + 「뒤·후」. */
+    private static Optional<Integer> digitsLater(String text) {
+        int i = 0;
+        while (i < text.length()) {
+            if (!Chars.isAsciiDigit(text.charAt(i))) {
+                i++;
+                continue;
+            }
+            int end = Chars.skipWhile(text, i, Chars::isAsciiDigit);
+            if (end - i <= MAX_DAY_DIGITS && laterAfter(text, Chars.skipSpaces(text, end), "일")) {
+                return Optional.of(Integer.parseInt(text.substring(i, end)));
+            }
+            i = end;
         }
-        Matcher words = NATIVE_DAYS_LATER.matcher(typed);
-        return words.find() ? Optional.of(NATIVE_DAYS.indexOf(words.group(1)) + 1) : Optional.empty();
+        return Optional.empty();
+    }
+
+    /** {@code 사흘 뒤}·{@code 열흘 후} — 앞에서부터 처음 걸리는 고유어. */
+    private static Optional<Integer> nativeLater(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            for (int n = 0; n < NATIVE_DAYS.size(); n++) {
+                if (laterAfter(text, i, NATIVE_DAYS.get(n))) {
+                    return Optional.of(n + 1);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** {@code at} 자리에 {@code word}가 있고, 공백을 건너 「뒤」나 「후」가 오는가. */
+    private static boolean laterAfter(String text, int at, String word) {
+        if (!text.startsWith(word, at)) {
+            return false;
+        }
+        int next = Chars.skipSpaces(text, at + word.length());
+        return next < text.length() && (text.charAt(next) == '뒤' || text.charAt(next) == '후');
     }
 
     /** 며칠 뒤 하루로 고친다 — LLM이 같은 숫자로 채웠을 일자·요일·주말은 비운다. 며칠치는 둔다. */
@@ -172,7 +200,7 @@ public class WeatherResolver implements PlaceResolver {
             return "";
         }
         String folded = Normalizer.normalize(query, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
-        return WHITESPACE.matcher(folded).replaceAll(" ").strip();
+        return Chars.collapseSpaces(folded);
     }
 
     /**

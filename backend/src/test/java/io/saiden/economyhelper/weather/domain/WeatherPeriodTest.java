@@ -65,7 +65,7 @@ class WeatherPeriodTest {
 
         assertThat(period.to()).isEqualTo(TODAY.plusDays(WeatherPeriod.MAX_FORECAST_DAYS - 1));
         assertThat(days(period)).isEqualTo(WeatherPeriod.MAX_FORECAST_DAYS);
-        assertThat(period.beyondForecast(TODAY)).isFalse();
+        assertThat(period.startsAfter(WeatherPeriod.lastForecastDay(TODAY, TODAY))).isFalse();
     }
 
     @Test
@@ -73,7 +73,7 @@ class WeatherPeriodTest {
     void refusesWhenEvenTheStartIsBeyondTheLimit() {
         WeatherPeriod period = WeatherPeriod.of(TODAY, null, WeatherPeriod.MAX_FORECAST_DAYS, 1);
 
-        assertThat(period.beyondForecast(TODAY)).isTrue();
+        assertThat(period.startsAfter(WeatherPeriod.lastForecastDay(TODAY, TODAY))).isTrue();
     }
 
     @Test
@@ -81,7 +81,33 @@ class WeatherPeriodTest {
     void keepsTheLastForecastDayInside() {
         WeatherPeriod last = WeatherPeriod.of(TODAY, null, WeatherPeriod.MAX_FORECAST_DAYS - 1, 1);
 
-        assertThat(last.beyondForecast(TODAY)).isFalse();
+        assertThat(last.startsAfter(WeatherPeriod.lastForecastDay(TODAY, TODAY))).isFalse();
+    }
+
+    @Test
+    @DisplayName("예보 상한은 UTC 오늘 기준이다 — KST 새벽엔 서울의 오늘이 UTC보다 하루 앞서 하루가 줄어든다")
+    void lastForecastDayFollowsTheEarlierOfLocalAndUtcToday() {
+        // 실측(2026-12-08 08:19 UTC): end_date=2026-12-24 → 400 「allowed range … to 2026-12-23」.
+        // timezone=auto·Pacific/Kiritimati·Pacific/Pago_Pago 모두 같은 상한이었다
+        LocalDate utcToday = LocalDate.of(2026, 12, 8);
+
+        assertThat(WeatherPeriod.lastForecastDay(utcToday.plusDays(1), utcToday))
+                .as("KST 00~09시 — 서울은 12-09지만 Open-Meteo는 12-23까지만 준다")
+                .isEqualTo(LocalDate.of(2026, 12, 23));
+        assertThat(WeatherPeriod.lastForecastDay(utcToday.minusDays(1), utcToday))
+                .as("UTC보다 늦은 지역(미주)은 현지 오늘 기준이다 — 남는 하루를 지어내지 않는다")
+                .isEqualTo(LocalDate.of(2026, 12, 22));
+    }
+
+    @Test
+    @DisplayName("상한으로 꼬리만 자르고, 시작이 상한 너머면 자르지 않는다")
+    void endsByTheLastForecastDay() {
+        LocalDate last = TODAY.plusDays(14);
+
+        assertThat(WeatherPeriod.of(TODAY, null, 0, 16).endingBy(last).to()).isEqualTo(last);
+        WeatherPeriod beyond = WeatherPeriod.of(TODAY, null, 15, 1).endingBy(last);
+        assertThat(beyond.startsAfter(last)).isTrue();
+        assertThat(beyond.from()).isEqualTo(TODAY.plusDays(15));
     }
 
     @Test
@@ -124,7 +150,7 @@ class WeatherPeriodTest {
         LocalDate christmas = WeatherPeriod.nearestOccurrence(TODAY, 12, 25);
 
         assertThat(christmas).isEqualTo(LocalDate.of(2026, 12, 25));
-        assertThat(WeatherPeriod.of(TODAY, christmas, null, 1).beyondForecast(TODAY))
+        assertThat(WeatherPeriod.of(TODAY, christmas, null, 1).startsAfter(WeatherPeriod.lastForecastDay(TODAY, TODAY)))
                 .as("예보 범위 밖이라 '16일까지만'이라고 답하게 된다")
                 .isTrue();
     }

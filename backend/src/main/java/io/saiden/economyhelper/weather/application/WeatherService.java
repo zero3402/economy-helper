@@ -11,7 +11,9 @@ import io.saiden.economyhelper.weather.domain.Weather;
 import io.saiden.economyhelper.weather.domain.WeatherPeriod;
 import io.saiden.economyhelper.weather.domain.WeatherSource;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -235,4 +237,20 @@ public class WeatherService {
     public LocalDate today(GeoLocation place) {
         return LocalDate.ofInstant(clock.instant(), place.zone());
     }
+
+    /**
+     * 그 지역의 오늘과 예보로 볼 수 있는 마지막 날 — <b>시계를 한 번만 읽는다</b>(두 값이 다른 순간에서
+     * 나오면 자정 경계에서 어긋난다).
+     */
+    public Calendar calendar(GeoLocation place) {
+        Instant now = clock.instant();
+        LocalDate today = LocalDate.ofInstant(now, place.zone());
+        return new Calendar(today, WeatherPeriod.lastForecastDay(today, LocalDate.ofInstant(now, ZoneOffset.UTC)));
+    }
+
+    /**
+     * @param today           그 지역의 오늘
+     * @param lastForecastDay 예보로 볼 수 있는 마지막 날({@link WeatherPeriod#lastForecastDay})
+     */
+    public record Calendar(LocalDate today, LocalDate lastForecastDay) {}
 }

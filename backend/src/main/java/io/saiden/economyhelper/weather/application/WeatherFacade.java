@@ -1,5 +1,6 @@
 package io.saiden.economyhelper.weather.application;
 
+import io.saiden.economyhelper.shared.support.Chars;
 import io.saiden.economyhelper.shared.support.FailureReason;
 import io.saiden.economyhelper.weather.application.port.out.Geocoder;
 import io.saiden.economyhelper.weather.application.port.out.PlaceResolver;
@@ -7,10 +8,13 @@ import io.saiden.economyhelper.weather.domain.GeoLocation;
 import io.saiden.economyhelper.weather.domain.ResolvedPlace;
 import io.saiden.economyhelper.weather.domain.Weather;
 import io.saiden.economyhelper.weather.domain.WeatherPeriod;
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
-import java.util.regex.Pattern;
+import java.util.Set;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -25,7 +29,7 @@ import org.springframework.stereotype.Service;
  * {@code 파리}·{@code Tokyo} 같은 평범한 지명은 그걸로 걸린다. {@code StockService}가 LLM 실패
  * 시 이름 검색으로 내려가는 것과 같은 구조다. 원문으로도 못 찾으면 「찾지 못했다」가 아니라
  * 「잠시 후 다시」다 — 그때는 해석기가 살아 있었다면 찾았을 수 있다. 원문에 날짜·기간 말이 있어도
- * 「잠시 후 다시」다({@link #WHEN}) — 펼 해석기가 없는데 답하면 묻지 않은 날(오늘)의 값이 나간다.
+ * 「잠시 후 다시」다({@link #saysWhen}) — 펼 해석기가 없는데 답하면 묻지 않은 날(오늘)의 값이 나간다.
  */
 @Service
 public class WeatherFacade {
@@ -42,12 +46,18 @@ public class WeatherFacade {
      * 대가: 숫자가 든 지명이나 여기 없는 말(「낼」 따위)은 각각 「잠시 후 다시」·오늘 예보가 된다 —
      * 해석기가 죽은 동안만이다.
      */
-    private static final Pattern WHEN = Pattern.compile(
-            "\\d|내일|모레|글피|어제|그제|그저께|주말|요일|일주일|주간|보름"
-                    + "|(?:이번|다음|다다음|지난|저번)\\s*주"
-                    + "|하루|이틀|사흘|나흘|닷새|엿새|이레|여드레|아흐레|열흘"
-                    + "|\\b(?:tomorrow|yesterday|weekend|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b",
-            Pattern.CASE_INSENSITIVE);
+    private static final List<String> WHEN_WORDS = List.of(
+            "내일", "모레", "글피", "어제", "그제", "그저께", "주말", "요일", "일주일", "주간", "보름",
+            "하루", "이틀", "사흘", "나흘", "닷새", "엿새", "이레", "여드레", "아흐레", "열흘");
+
+    /** 뒤에 (공백을 건너) 「주」가 오면 기간이다 — 「이번 주」·「다음주」. 「주」 한 글자만으로는 보지 않는다. */
+    private static final List<String> WEEK_LEADS = List.of("이번", "다음", "다다음", "지난", "저번");
+
+    /** 영어 낱말 — 낱말 전체가 같아야 한다. 복수형(weekends·mondays)도 날짜 말이다. */
+    private static final Set<String> WHEN_ENGLISH = Set.of(
+            "tomorrow", "yesterday", "weekend", "weekends", "week", "weeks",
+            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+            "mondays", "tuesdays", "wednesdays", "thursdays", "fridays", "saturdays", "sundays");
 
     private final PlaceResolver resolver;
     private final Geocoder geocoding;
@@ -137,15 +147,16 @@ public class WeatherFacade {
      */
     private Lookup forecastAt(GeoLocation place, ResolvedPlace resolved) {
         // 그 지역의 오늘은 한 번만 잰다 — 자정을 걸친 조회가 날짜마다 다른 「오늘」을 쓰지 않게
-        LocalDate today = weatherService.today(place);
+        WeatherService.Calendar calendar = weatherService.calendar(place);
+        LocalDate today = calendar.today();
 
         // 날짜를 적었는데 우리가 못 폈으면 그렇게 말한다(ResolvedPlace.mentionsDate)
         if (resolved != null && resolved.mentionsDate() && dateOf(today, resolved) == null) {
             return Lookup.unreadableDate();
         }
 
-        WeatherPeriod period = periodOf(today, resolved);
-        if (period.beyondForecast(today)) {
+        WeatherPeriod period = periodOf(today, resolved).endingBy(calendar.lastForecastDay());
+        if (period.startsAfter(calendar.lastForecastDay())) {
             // 빈손으로 두지 않고 며칠까지 되는지 밝힌다
             return Lookup.tooFarAhead();
         }
@@ -181,9 +192,39 @@ public class WeatherFacade {
         return geocoding.find(asked, null).map(place -> place.labelledFor(asked));
     }
 
-    /** 원문에 날짜·기간 말이 있나({@link #WHEN}). */
-    private static boolean saysWhen(String query) {
-        return WHEN.matcher(query).find();
+    /** 원문에 날짜·기간 말이 있나 — 전각을 접은 뒤에 본다({@code ８/１６}도 숫자다). */
+    static boolean saysWhen(String query) {
+        String folded = Normalizer.normalize(query, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        return folded.chars().anyMatch(Chars::isAsciiDigit)
+                || WHEN_WORDS.stream().anyMatch(folded::contains)
+                || WEEK_LEADS.stream().anyMatch(lead -> followedByWeek(folded, lead))
+                || englishWords(folded).anyMatch(WHEN_ENGLISH::contains);
+    }
+
+    private static boolean followedByWeek(String text, String lead) {
+        for (int at = text.indexOf(lead); at >= 0; at = text.indexOf(lead, at + 1)) {
+            int next = Chars.skipSpaces(text, at + lead.length());
+            if (next < text.length() && text.charAt(next) == '주') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** ASCII 영문 낱말들 — 영문이 아닌 글자가 경계다({@code 서울weekend}의 {@code weekend}도 낱말이다). */
+    private static Stream<String> englishWords(String text) {
+        Stream.Builder<String> words = Stream.builder();
+        int i = 0;
+        while (i < text.length()) {
+            int end = Chars.skipWhile(text, i, Chars::isAsciiLetter);
+            if (end > i) {
+                words.add(text.substring(i, end));
+                i = end;
+            } else {
+                i++;
+            }
+        }
+        return words.build();
     }
 
     /**
