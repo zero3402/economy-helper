@@ -49,6 +49,11 @@ final class UsSession {
         return day.isBefore(today) || day.isEqual(today) && !local.toLocalTime().isBefore(CLOSE);
     }
 
+    /** 차트에 둘 봉인가 — 끝난 날, 그리고 정규장 안이면 오늘 진행 중인 봉(오른쪽 끝이 「지금」이다). */
+    static boolean charted(LocalDate day, Instant now) {
+        return settled(day, now) || isOpen(now) && day.isEqual(now.atZone(NEW_YORK).toLocalDate());
+    }
+
     private static boolean isWeekday(DayOfWeek day) {
         return day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY;
     }

@@ -63,6 +63,9 @@ class KisStockApiTest extends WireMockTest {
              "output2":[{"xymd":"20260821","clos":"15.9200","open":"15.9100"},
                         {"xymd":"20260819","clos":"15.7800","open":"15.7000"}]}""";
 
+    /** {@link #US_STOCK_SERIES_BODY}를 받은 날(뉴욕 2026-08-21 금요일) 장 마감 뒤 — 그 전 시계로는 봉이 미래라 빠진다. */
+    private static final Instant AFTER_US_SERIES = Instant.parse("2026-08-22T11:00:00Z");
+
     /** 거래소가 틀렸을 때 — <b>에러가 아니라 빈 배열</b>이다. */
     private static final String EMPTY_SERIES_BODY =
             "{\"rt_cd\":\"0\",\"msg_cd\":\"MCA00000\",\"msg1\":\"정상처리 되었습니다.\","
@@ -1080,6 +1083,30 @@ class KisStockApiTest extends WireMockTest {
     }
 
     @Test
+    @DisplayName("차트를 따로 받아도 주간거래 봉은 빠진다 — 시세 캐시만 남고 차트 캐시가 먼저 끝난 경우")
+    void dropsTheOvernightBarFromAChartFetchedOnItsOwn() {
+        KisStockApi seoulMorning = apiAt(Instant.parse("2026-12-09T02:27:00Z")); // 뉴욕 12/08 21:27
+        exchanges.remember("AAPL", "NAS");
+        stub(US_STOCK_SERIES_PATH, """
+                {"rt_cd":"0","output2":[{"xymd":"20261209","clos":"352.3980"},
+                                        {"xymd":"20261208","clos":"354.0500"}]}""");
+
+        assertThat(seoulMorning.dailyBarsOfUs("AAPL")).extracting(bar -> bar.date().toString())
+                .containsExactly("2026-12-08");
+    }
+
+    @Test
+    @DisplayName("정규장 안이면 오늘 진행 중인 봉은 차트 오른쪽 끝에 둔다 — 그것이 「지금」이다")
+    void keepsTodaysBarDuringTheSession() {
+        KisStockApi midSession = apiAt(Instant.parse("2026-12-08T17:00:00Z")); // 뉴욕 12/08 12:00
+        exchanges.remember("AAPL", "NAS");
+        stub(US_STOCK_SERIES_PATH, usSeriesBody("20261208", "20261207"));
+
+        assertThat(midSession.dailyBarsOfUs("AAPL")).extracting(bar -> bar.date().toString())
+                .containsExactly("2026-12-07", "2026-12-08");
+    }
+
+    @Test
     @DisplayName("미국 종목은 종목 전용 경로로 간다 — 지수 경로는 아는 종목이 일부뿐이었다")
     void readsUsStockSeriesThroughTheStockPath() {
         // ⚠️ 지수 경로에 종목 심볼을 넣으면 AAPL·NVDA·ORCL은 200이지만 PATH는 rt_cd=0에
@@ -1088,7 +1115,7 @@ class KisStockApiTest extends WireMockTest {
         exchanges.remember("PATH", "NYS");
         stub(US_STOCK_SERIES_PATH, US_STOCK_SERIES_BODY);
 
-        assertThat(api.dailyBarsOfUs("PATH"))
+        assertThat(apiAt(AFTER_US_SERIES).dailyBarsOfUs("PATH"))
                 .extracting(bar -> bar.close().toPlainString())
                 .containsExactly("15.7800", "15.9200");
 
@@ -1109,7 +1136,7 @@ class KisStockApiTest extends WireMockTest {
         exchanges.remember("PATH", "NYS");
         stub(US_STOCK_SERIES_PATH, US_STOCK_SERIES_BODY);
 
-        api.dailyBarsOfUs("PATH");
+        apiAt(AFTER_US_SERIES).dailyBarsOfUs("PATH");
 
         server.verify(1, getRequestedFor(urlPathEqualTo(US_STOCK_SERIES_PATH)));
         server.verify(0, getRequestedFor(urlPathEqualTo(US_STOCK_SERIES_PATH))
@@ -1131,7 +1158,7 @@ class KisStockApiTest extends WireMockTest {
                         .withHeader("Content-Type", "application/json")
                         .withBody(US_STOCK_SERIES_BODY)));
 
-        assertThat(api.dailyBarsOfUs("PATH")).hasSize(2);
+        assertThat(apiAt(AFTER_US_SERIES).dailyBarsOfUs("PATH")).hasSize(2);
 
         assertThat(exchanges.of("PATH"))
                 .as("기억하지 않으면 다음 조회마다 탐색이 되살아난다")

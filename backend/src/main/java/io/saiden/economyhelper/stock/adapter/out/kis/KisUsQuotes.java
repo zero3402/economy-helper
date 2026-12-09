@@ -132,10 +132,13 @@ final class KisUsQuotes {
      * <p>거래소를 못 찾으면 <b>던진다</b> — 부르는 쪽이 사진만 빼고 값을 내보낸다.
      */
     private List<DailyBar> usStockSeries(String symbol) {
-        return overExchanges(symbol, "미국 종목 일봉 " + symbol, "응답에 칸이 없습니다",
+        List<DailyBar> bars = overExchanges(symbol, "미국 종목 일봉 " + symbol, "응답에 칸이 없습니다",
                 (exchange, what) -> usStockBarsAt(exchange, symbol, what),
                 // 거래소가 틀리면 에러가 아니라 빈 배열이 온다 — 시세가 빈 문자열을 주는 것과 같다
-                (exchange, bars) -> bars.isEmpty() ? Optional.empty() : Optional.of(bars));
+                (exchange, found) -> found.isEmpty() ? Optional.empty() : Optional.of(found));
+        // 주간거래 봉(아직 오지 않은 뉴욕 날짜)은 시세처럼 차트에서도 뺀다 — UsSession.settled
+        Instant now = clock.instant();
+        return bars.stream().filter(bar -> UsSession.charted(bar.date(), now)).toList();
     }
 
     /** 한 거래소의 미국 종목 일봉 — 그 거래소에 없는 종목이면 빈 목록이다. */

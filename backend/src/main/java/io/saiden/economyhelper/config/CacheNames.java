@@ -181,8 +181,10 @@ public final class CacheNames {
     /**
      * 국내 종목 일봉. <b>시세 응답에 이미 오는 값이지만 따로 담는다</b> — 시세는 1분이고
      * 일봉은 하루에 한 번 바뀌어서, 한 이름에 담으면 하루치 값을 1분마다 다시 받는다.
+     *
+     * <p>v2: 미국 종목 일봉에서 정규장이 끝나지 않은 날(KIS 주간거래)의 봉을 뺀다 — v1에는 그 봉이 담겨 있다.
      */
-    public static final String STOCK_SERIES = "stock-series";
+    public static final String STOCK_SERIES = "stock-series-v2";
 
     // ⚠️ 환율 셋은 v3다 — 담는 모양이 바뀌었다(FxRate에서 늘 USD·KRW였고 아무도 읽지 않던 base·quote 칸을 뺐다).
     //    수명이 짧아도 모양이 바뀌면 올린다(CRYPTO_PRICE와 같다). v2는 live가 붙으며 올렸다 — 옛 항목은 live가
