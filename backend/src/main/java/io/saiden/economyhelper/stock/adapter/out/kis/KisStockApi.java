@@ -58,7 +58,7 @@ import org.springframework.stereotype.Component;
  * <p><b>시각 필드를 주지 않는다</b>(미국 종목엔 날짜조차 없다). 오늘 값이면 {@code at}은 <b>읽은
  * 시각</b>이고 {@code realtime=true}다 — {@code KisFxClient}가 이미 세운 규칙이다. 캐시가
  * 1분이라 표시 오차도 그 안이다. 오늘 값이 아닌지는 국내·지수는 일봉 날짜({@link KisQuoteSupport#basisOf}), 미국 종목은
- * 뉴욕 정규장 달력({@link KisUsQuotes#usStockBasis})으로 가른다.
+ * 뉴욕 정규장 달력({@link KisUsQuotes#usStockQuote})으로 가른다.
  *
  * <p><b>못 주는 것은 던진다.</b> 설정에 KIS 대응이 없는 미국 심볼, 업종코드가 없는 지수가
  * 그렇다 — 빈 값을 돌려주면 {@code StockService}가 폴백하지 못하고 그대로 빈손이 나간다.

@@ -4,6 +4,7 @@ import static io.saiden.economyhelper.shared.domain.Calendars.NEW_YORK;
 
 import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZonedDateTime;
 
@@ -13,7 +14,7 @@ import java.time.ZonedDateTime;
  * <p><b>왜 필요한가.</b> 미국 종목 시세({@code price-detail})에는 날짜 필드가 없다(실측 2026-08-18 —
  * {@code last}·{@code base}뿐). 국내·지수는 일봉 날짜로 「오늘 값인가」를 가르는데({@code KisHeaders.closedBefore})
  * 종목은 그 단서가 없어, 주말·개장 전에 현재가 자리에 와 있는 전 거래일 종가에 읽은 시각을 찍고 실시간이라 했다.
- * 그래서 종목은 <b>장중인가만 이 달력으로</b> 가르고, 종가일은 일봉이 확인한 날짜를 쓴다({@code KisUsQuotes.usStockBasis}).
+ * 그래서 종목은 <b>장중인가만 이 달력으로</b> 가르고, 종가일은 일봉이 확인한 날짜를 쓴다({@code KisUsQuotes.usStockQuote}).
  *
  * <p>⚠️ <b>알려진 한계 — 미국 휴장일을 모른다.</b> 평일 휴장일(독립기념일 등)의 장중 시각에는 전 거래일 종가가
  * 실시간으로, 그날 16시 뒤에는 그 휴장일 날짜의 (종가)로 나간다. 휴장일 표를 두지 않는 것은 「모른다고 낡았다고
@@ -34,6 +35,18 @@ final class UsSession {
         ZonedDateTime local = now.atZone(NEW_YORK);
         LocalTime time = local.toLocalTime();
         return isWeekday(local.getDayOfWeek()) && !time.isBefore(OPEN) && time.isBefore(CLOSE);
+    }
+
+    /**
+     * 이 뉴욕 날짜의 정규장이 <b>지금 이미 끝났는가</b> — 끝난 날의 봉만 종가다.
+     *
+     * <p>⚠️ KIS 일봉에는 <b>아직 오지 않은 뉴욕 날짜의 봉</b>이 온다 — 한국 낮의 미국 주간거래 체결이 다음 거래일 봉으로
+     * 잡힌다(실측 2026-12-09 11:27 KST = 뉴욕 12/08 21:27: 맨 위 행 {@code 20261209}, {@code last}가 움직였다).
+     */
+    static boolean settled(LocalDate day, Instant now) {
+        ZonedDateTime local = now.atZone(NEW_YORK);
+        LocalDate today = local.toLocalDate();
+        return day.isBefore(today) || day.isEqual(today) && !local.toLocalTime().isBefore(CLOSE);
     }
 
     private static boolean isWeekday(DayOfWeek day) {

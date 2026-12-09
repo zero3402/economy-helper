@@ -360,6 +360,54 @@ class KisStockApiTest extends WireMockTest {
     }
 
     @Test
+    @DisplayName("한국 낮의 미국 주간거래 값은 종가가 아니다 — 마지막 정규장 종가로 답하고 오지 않은 날의 봉은 차트에 넣지 않는다")
+    void answersTheRegularCloseWhileKisQuotesTheOvernightSession() {
+        // 실측 2026-12-09 11:27 KST(뉴욕 12/08 21:27, 정규장·시간외 다 끝남): price-detail last가 352.3980→352.6670으로
+        // 움직였고 dailyprice 맨 위에 아직 오지 않은 뉴욕 날짜 20261209 행이 있었다 — KIS 주간거래 체결이다
+        org.springframework.cache.CacheManager caches =
+                new org.springframework.cache.concurrent.ConcurrentMapCacheManager(io.saiden.economyhelper.config.CacheNames.STOCK_SERIES);
+        KisStockApi seoulMorning = apiWith(List.of(KOSPI), List.of(NASDAQ_KIS), caches,
+                Instant.parse("2026-12-09T02:27:00Z"));
+        stub(US_STOCK_PATH, """
+                {"rt_cd":"0","msg_cd":"MCA00000","msg1":"정상처리 되었습니다.",
+                 "output":{"rsym":"DNASAAPL","curr":"USD","last":"352.3980","base":"354.0500"}}
+                """);
+        stub(US_STOCK_SERIES_PATH, """
+                {"rt_cd":"0","msg_cd":"MCA00000","msg1":"정상처리 되었습니다.",
+                 "output1":{"rsym":"DNASAAPL","zdiv":"4","nrec":"100"},
+                 "output2":[{"xymd":"20261209","clos":"352.3980"},
+                            {"xymd":"20261208","clos":"354.0500"},
+                            {"xymd":"20261207","clos":"349.4600"}]}""");
+
+        StockQuote quote = seoulMorning.quote(APPLE);
+
+        assertThat(quote.realtime()).isFalse();
+        assertThat(quote.price().value()).isEqualByComparingTo("354.05");
+        assertThat(quote.changePercent().percent()).as("12/08 정규장의 등락 — 349.46 → 354.05")
+                .isEqualByComparingTo("1.31");
+        assertThat(quote.at()).isEqualTo(KisHeaders.startOfDay(LocalDate.of(2026, 12, 8)));
+        @SuppressWarnings("unchecked")
+        List<io.saiden.economyhelper.shared.domain.DailyBar> chart = (List<io.saiden.economyhelper.shared.domain.DailyBar>)
+                caches.getCache(io.saiden.economyhelper.config.CacheNames.STOCK_SERIES).get("us:AAPL").get();
+        assertThat(chart).extracting(bar -> bar.date().toString()).containsExactly("2026-12-07", "2026-12-08");
+    }
+
+    @Test
+    @DisplayName("종가 뒤 주간거래가 없으면 KIS 현재가가 곧 종가다 — 값은 price-detail 그대로")
+    void keepsThePriceDetailValueWhenEveryBarIsSettled() {
+        // 뉴욕 12/08 18:00 — 그날 정규장이 끝났고 다음 날 봉은 아직 없다
+        KisStockApi evening = apiAt(Instant.parse("2026-12-08T23:00:00Z"));
+        stubUsStock();
+        stub(US_STOCK_SERIES_PATH, usSeriesBody("20261208", "20261207"));
+
+        StockQuote quote = evening.quote(APPLE);
+
+        assertThat(quote.realtime()).isFalse();
+        assertThat(quote.price().value()).isEqualByComparingTo("306.1920");
+        assertThat(quote.at()).isEqualTo(KisHeaders.startOfDay(LocalDate.of(2026, 12, 8)));
+    }
+
+    @Test
     @DisplayName("날짜를 못 읽는 일봉 한 줄은 그 줄만 빠진다 — 차트가 통째로 빠지지 않는다")
     void dropsOnlyTheRowWithAnUnreadableDate() {
         stub(STOCK_PATH, """

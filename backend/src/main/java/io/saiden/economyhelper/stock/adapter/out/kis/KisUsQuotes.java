@@ -202,34 +202,33 @@ final class KisUsQuotes {
                     if (quote == null) {
                         return Optional.empty();
                     }
-                    // 달러 등락률 필드가 없다. t_xrat은 원화 환산가 기준이라 쓰면 틀린 값이 나간다
-                    return Price.of(quote.price()).map(price -> {
-                        // 기준은 값이 온 그 거래소에만 묻는다 — 빈 거래소의 일봉까지 물으면 없는 티커 하나가 장 밖에서 KIS를 붙든다
-                        Basis basis = usStockBasis(symbol, exchange);
-                        return new StockQuote(symbol.name(), price,
-                                PercentChange.between(quote.price(), quote.previousClose()).orElse(null),
-                                StockQuote.Money.USD, StockQuote.Market.US, StockSource.KIS,
-                                basis.at(), basis.live());
-                    });
+                    // 기준은 값이 온 그 거래소에만 묻는다 — 빈 거래소의 일봉까지 물으면 없는 티커 하나가 장 밖에서 KIS를 붙든다
+                    return Price.of(quote.price()).map(price -> usStockQuote(symbol, exchange, price, quote));
                 });
     }
 
     /**
-     * 미국 <b>종목</b>의 기준 — {@code price-detail}에는 날짜가 없다({@link UsStock.Quote}).
+     * 미국 <b>종목</b>의 시세와 기준 — {@code price-detail}에는 날짜가 없다({@link UsStock.Quote}).
      *
-     * <p>장중({@link UsSession})이면 읽은 시각의 실시간. 그 밖에는 <b>일봉({@code dailyprice})의 마지막 날짜</b>가
+     * <p>장중({@link UsSession})이면 읽은 시각의 실시간. 그 밖에는 <b>일봉({@code dailyprice})의 정규장이 끝난 마지막 날짜</b>가
      * 종가일이다 — <b>출처가 확인한 거래일만 적는다.</b> 달력으로 날짜를 만들면 평일 휴장일이 종가일로 찍힌다(틀린 값).
      * 일봉을 못 받으면 실시간으로 둔다 — 지수({@link KisQuoteSupport#basisOf})처럼 모른다고 낡았다고 단정하지 않는다.
      * 받은 일봉은 시리즈 캐시에 심어 차트 조회({@link KisStockApi#dailyBarsOfUs})가 다시 묻지 않게 한다 — /stock과 브리핑은
      * 어차피 차트를 그리므로 추가 호출이 0이다.
      *
+     * <p>⚠️ <b>정규장이 끝나지 않은 날의 봉이 있으면 {@code last}는 종가가 아니다</b> — 한국 낮에는 KIS 미국 주간거래 체결이
+     * {@code last}와 다음 뉴욕 날짜의 봉으로 온다({@link UsSession#settled}). 그 값을 (종가)로 적으면 틀린 값이므로
+     * 그 봉을 버리고 <b>마지막 정규장 종가와 그 전 종가로</b> 답한다. 등락은 {@code last}·{@code base}가 아니라 두 종가로 잰다.
+     *
      * <p>남는 한계: 평일 휴장일의 장중 시각에는 전 거래일 종가가 실시간으로 나간다(휴장일 표를 두지 않는다 —
      * {@link UsSession}).
      */
-    private Basis usStockBasis(UsSymbol symbol, String exchange) {
+    private StockQuote usStockQuote(UsSymbol symbol, String exchange, Price price, UsStock.Quote quote) {
         Instant now = clock.instant();
+        // 달러 등락률 필드가 없다. t_xrat은 원화 환산가 기준이라 쓰면 틀린 값이 나간다
+        PercentChange change = PercentChange.between(quote.price(), quote.previousClose()).orElse(null);
         if (UsSession.isOpen(now)) {
-            return new Basis(now, true);
+            return usStock(symbol, price, change, new Basis(now, true));
         }
         List<DailyBar> bars;
         try {
@@ -237,15 +236,32 @@ final class KisUsQuotes {
         } catch (RuntimeException e) {
             log.info("[kis] 미국 종목 {} 일봉을 못 받아 종가일을 모릅니다 — 실시간으로 둡니다: {}",
                     symbol.symbol(), FailureReason.of(e));
-            return new Basis(now, true);
+            return usStock(symbol, price, change, new Basis(now, true));
         }
-        if (bars.isEmpty()) {
-            log.info("[kis] 미국 종목 {} 일봉이 비어 종가일을 모릅니다 — 실시간으로 둡니다", symbol.symbol());
-            return new Basis(now, true);
-        }
-        series.seedBars("us:" + symbol.symbol(), bars);
         // DailySeries.recent가 오름차순으로 돌려준다
-        return new Basis(KisHeaders.startOfDay(bars.getLast().date()), false);
+        List<DailyBar> settled = bars.stream().filter(bar -> UsSession.settled(bar.date(), now)).toList();
+        if (settled.isEmpty()) {
+            log.info("[kis] 미국 종목 {} 정규장이 끝난 일봉이 없어 종가일을 모릅니다 — 실시간으로 둡니다", symbol.symbol());
+            return usStock(symbol, price, change, new Basis(now, true));
+        }
+        series.seedBars("us:" + symbol.symbol(), settled);
+        DailyBar close = settled.getLast();
+        Basis closed = new Basis(KisHeaders.startOfDay(close.date()), false);
+        if (settled.size() == bars.size()) {
+            return usStock(symbol, price, change, closed);
+        }
+        log.info("[kis] 미국 종목 {} — {} 뒤의 봉은 주간거래라 버리고 {} 종가로 답합니다",
+                symbol.symbol(), close.date(), close.date());
+        PercentChange closeChange = settled.size() < 2 ? null
+                : PercentChange.between(close.close(), settled.get(settled.size() - 2).close()).orElse(null);
+        return Price.of(close.close())
+                .map(closing -> usStock(symbol, closing, closeChange, closed))
+                .orElseGet(() -> usStock(symbol, price, change, new Basis(now, true)));
+    }
+
+    private static StockQuote usStock(UsSymbol symbol, Price price, PercentChange change, Basis basis) {
+        return new StockQuote(symbol.name(), price, change, StockQuote.Money.USD, StockQuote.Market.US,
+                StockSource.KIS, basis.at(), basis.live());
     }
 
     /**
