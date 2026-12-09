@@ -87,6 +87,22 @@ final class KisDailySeries {
         }
     }
 
+    /** 차트 캐시에 이미 있는 일봉 — 없거나 캐시를 못 읽으면 {@code null}(캐시는 보충이다). */
+    @SuppressWarnings("unchecked")
+    List<DailyBar> cached(String key) {
+        if (caches == null) {
+            return null;
+        }
+        try {
+            Cache cache = caches.getCache(CacheNames.STOCK_SERIES);
+            Cache.ValueWrapper hit = cache == null ? null : cache.get(key);
+            return hit == null ? null : (List<DailyBar>) hit.get();
+        } catch (RuntimeException e) {
+            log.warn("[kis] {} 차트 캐시를 못 읽었습니다 — 일봉을 다시 묻습니다: {}", key, FailureReason.of(e));
+            return null;
+        }
+    }
+
     /** {@code output2}를 일봉으로 — 걸러내기와 정렬은 {@code DailySeries}가 한 곳에서 한다. */
     static List<DailyBar> barsOf(DailyChart response) {
         return response == null ? List.of() : barsOf(response.bars());

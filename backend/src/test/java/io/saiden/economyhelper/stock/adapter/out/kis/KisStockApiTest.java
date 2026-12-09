@@ -66,6 +66,12 @@ class KisStockApiTest extends WireMockTest {
     /** {@link #US_STOCK_SERIES_BODY}를 받은 날(뉴욕 2026-08-21 금요일) 장 마감 뒤 — 그 전 시계로는 봉이 미래라 빠진다. */
     private static final Instant AFTER_US_SERIES = Instant.parse("2026-08-22T11:00:00Z");
 
+    /**
+     * 뉴욕 정규장 중(2026-08-19 수 13:00 EDT) — 거래소 탐색·등락률처럼 시각과 무관한 테스트용. 장 밖이면 종가를 확인하려고
+     * 일봉을 받고, 못 받으면 던진다.
+     */
+    private static final Instant US_MID_SESSION = Instant.parse("2026-08-19T17:00:00Z");
+
     /** 거래소가 틀렸을 때 — <b>에러가 아니라 빈 배열</b>이다. */
     private static final String EMPTY_SERIES_BODY =
             "{\"rt_cd\":\"0\",\"msg_cd\":\"MCA00000\",\"msg1\":\"정상처리 되었습니다.\","
@@ -310,15 +316,44 @@ class KisStockApiTest extends WireMockTest {
     }
 
     @Test
-    @DisplayName("일봉을 못 받으면 종가일을 모른다 — 실시간으로 둔다(모른다고 낡았다고 단정하지 않는다)")
-    void staysLiveWhenTheSeriesIsUnavailable() {
+    @DisplayName("정규장 밖에 일봉을 못 받으면 종가를 확인하지 못한다 — last(주간거래·시간외일 수 있다)를 내지 않고 던진다")
+    void throwsOutsideTheSessionWhenTheSeriesIsUnavailable() {
+        // 던지면 부르는 쪽이 다음 출처(FMP)로 넘어가거나 「잠시 후 다시」다 — 틀린 값보다 낫다
         KisStockApi weekend = apiAt(Instant.parse("2026-08-22T11:00:00Z"));
         stubUsStock();
         server.stubFor(get(urlPathEqualTo(US_STOCK_SERIES_PATH)).willReturn(aResponse().withStatus(500)));
 
-        StockQuote quote = weekend.quote(APPLE);
+        assertThatThrownBy(() -> weekend.quote(APPLE)).isNotInstanceOf(KisStockApi.Unsupported.class);
+    }
+
+    @Test
+    @DisplayName("정규장 중에 일봉을 못 받으면 last는 정규장 체결이다 — 실시간으로 낸다")
+    void staysLiveDuringTheSessionWhenTheSeriesIsUnavailable() {
+        Instant midSession = Instant.parse("2026-08-19T17:00:00Z"); // 뉴욕 수요일 13:00(EDT)
+        stubUsStock();
+        server.stubFor(get(urlPathEqualTo(US_STOCK_SERIES_PATH)).willReturn(aResponse().withStatus(500)));
+
+        StockQuote quote = apiAt(midSession).quote(APPLE);
 
         assertThat(quote.realtime()).isTrue();
+        assertThat(quote.at()).isEqualTo(midSession);
+    }
+
+    @Test
+    @DisplayName("개장 전에 그날 봉이 이미 와 있어도 종가는 전 거래일이다 — 주간거래가 그날 날짜로 봉을 만든다")
+    void ignoresTodaysPreOpenBar() {
+        KisStockApi preMarket = apiAt(Instant.parse("2026-12-09T13:00:00Z")); // 뉴욕 12/09 08:00(EST)
+        stubUsStock();
+        stub(US_STOCK_SERIES_PATH, """
+                {"rt_cd":"0","output2":[{"xymd":"20261209","clos":"352.6670"},
+                                        {"xymd":"20261208","clos":"354.0500"},
+                                        {"xymd":"20261207","clos":"349.4600"}]}""");
+
+        StockQuote quote = preMarket.quote(APPLE);
+
+        assertThat(quote.realtime()).isFalse();
+        assertThat(quote.price().value()).isEqualByComparingTo("354.05");
+        assertThat(quote.at()).isEqualTo(KisHeaders.startOfDay(LocalDate.of(2026, 12, 8)));
     }
 
     @Test
@@ -342,6 +377,7 @@ class KisStockApiTest extends WireMockTest {
     void keepsAUsStockLiveDuringTheSession() {
         Instant midSession = Instant.parse("2026-08-19T17:00:00Z"); // 뉴욕 수요일 13:00(EDT)
         stubUsStock();
+        stub(US_STOCK_SERIES_PATH, usSeriesBody("20260819", "20260818"));
 
         StockQuote quote = apiAt(midSession).quote(APPLE);
 
@@ -396,18 +432,51 @@ class KisStockApiTest extends WireMockTest {
     }
 
     @Test
-    @DisplayName("종가 뒤 주간거래가 없으면 KIS 현재가가 곧 종가다 — 값은 price-detail 그대로")
-    void keepsThePriceDetailValueWhenEveryBarIsSettled() {
-        // 뉴욕 12/08 18:00 — 그날 정규장이 끝났고 다음 날 봉은 아직 없다
-        KisStockApi evening = apiAt(Instant.parse("2026-12-08T23:00:00Z"));
+    @DisplayName("정규장 밖이면 현재가 자리 값을 쓰지 않고 일봉 종가로 답한다 — 시간외 체결이 (종가)로 나가지 않는다")
+    void answersTheBarCloseAfterHours() {
+        // 뉴욕 12/08 18:00 — 시간외 중. price-detail last(306.1920)가 시간외 체결이어도 종가는 일봉의 306.19다
+        KisStockApi afterHours = apiAt(Instant.parse("2026-12-08T23:00:00Z"));
         stubUsStock();
         stub(US_STOCK_SERIES_PATH, usSeriesBody("20261208", "20261207"));
 
-        StockQuote quote = evening.quote(APPLE);
+        StockQuote quote = afterHours.quote(APPLE);
 
         assertThat(quote.realtime()).isFalse();
-        assertThat(quote.price().value()).isEqualByComparingTo("306.1920");
+        assertThat(quote.price().value()).isEqualByComparingTo("306.19");
+        assertThat(quote.changePercent().percent()).as("300.00 → 306.19").isEqualByComparingTo("2.06");
         assertThat(quote.at()).isEqualTo(KisHeaders.startOfDay(LocalDate.of(2026, 12, 8)));
+    }
+
+    @Test
+    @DisplayName("정규장 시각이어도 오늘 봉이 없으면 장이 안 열린 날이다 — 전 거래일 종가를 실시간이라 하지 않는다")
+    void marksAWeekdayHolidayAsClosed() {
+        // 2026-12-25(금) 크리스마스 뉴욕 12:00 — 평일 휴장. 일봉 마지막은 12/24
+        KisStockApi holidayNoon = apiAt(Instant.parse("2026-12-25T17:00:00Z"));
+        stubUsStock();
+        stub(US_STOCK_SERIES_PATH, usSeriesBody("20261224", "20261223"));
+
+        StockQuote quote = holidayNoon.quote(APPLE);
+
+        assertThat(quote.realtime()).isFalse();
+        assertThat(quote.at()).isEqualTo(KisHeaders.startOfDay(LocalDate.of(2026, 12, 24)));
+    }
+
+    @Test
+    @DisplayName("정규장 중 오늘 봉이 차트 캐시에 있으면 일봉을 다시 묻지 않는다 — 시세 캐시가 끝날 때마다 1초를 더 쓰지 않는다")
+    void reusesTheCachedSeriesDuringTheSession() {
+        org.springframework.cache.CacheManager caches =
+                new org.springframework.cache.concurrent.ConcurrentMapCacheManager(io.saiden.economyhelper.config.CacheNames.STOCK_SERIES);
+        caches.getCache(io.saiden.economyhelper.config.CacheNames.STOCK_SERIES).put("us:AAPL", List.of(
+                new io.saiden.economyhelper.shared.domain.DailyBar(LocalDate.of(2026, 8, 18), new java.math.BigDecimal("300")),
+                new io.saiden.economyhelper.shared.domain.DailyBar(LocalDate.of(2026, 8, 19), new java.math.BigDecimal("306"))));
+        Instant midSession = Instant.parse("2026-08-19T17:00:00Z"); // 뉴욕 수요일 13:00(EDT)
+        stubUsStock();
+
+        StockQuote quote = apiWith(List.of(KOSPI), List.of(NASDAQ_KIS), caches, midSession).quote(APPLE);
+
+        assertThat(quote.realtime()).isTrue();
+        assertThat(quote.price().value()).isEqualByComparingTo("306.1920");
+        server.verify(0, getRequestedFor(urlPathEqualTo(US_STOCK_SERIES_PATH)));
     }
 
     @Test
@@ -595,7 +664,7 @@ class KisStockApiTest extends WireMockTest {
                            "t_xprc":"432282","t_xrat":"+0.20","t_rate":"1411.80"}}
                 """);
 
-        StockQuote quote = api.quote(APPLE);
+        StockQuote quote = apiAt(US_MID_SESSION).quote(APPLE);
 
         assertThat(quote.price().value()).isEqualByComparingTo("306.1920");
         assertThat(quote.changePercent().percent())
@@ -650,7 +719,7 @@ class KisStockApiTest extends WireMockTest {
                                  "output":{"rsym":"DNYSPATH","curr":"USD",
                                            "last":"15.5800","base":"15.9900","t_xrat":"-2.56"}}""")));
 
-        StockQuote quote = api.quote(new UsSymbol("PATH", "유아이패스"));
+        StockQuote quote = apiAt(US_MID_SESSION).quote(new UsSymbol("PATH", "유아이패스"));
 
         assertThat(quote.name()).isEqualTo("유아이패스");
         assertThat(quote.price().value()).isEqualByComparingTo("15.5800");
@@ -680,8 +749,8 @@ class KisStockApiTest extends WireMockTest {
                                  "output":{"rsym":"DNYSBRK/B","curr":"USD",
                                            "last":"480.1200","base":"478.0000","t_xrat":"0.44"}}""")));
 
-        assertThat(api.quote(new UsSymbol("BRK.B", "BRK.B")).price().value()).isEqualByComparingTo("480.1200");
-        assertThat(api.quote(new UsSymbol("BRK-B", "BRK-B")).price().value()).isEqualByComparingTo("480.1200");
+        assertThat(apiAt(US_MID_SESSION).quote(new UsSymbol("BRK.B", "BRK.B")).price().value()).isEqualByComparingTo("480.1200");
+        assertThat(apiAt(US_MID_SESSION).quote(new UsSymbol("BRK-B", "BRK-B")).price().value()).isEqualByComparingTo("480.1200");
     }
 
     @Test
@@ -704,7 +773,7 @@ class KisStockApiTest extends WireMockTest {
                                 {"rt_cd":"0","output":{"rsym":"DNYSPATH","curr":"USD",
                                  "last":"15.5800","base":"15.9900"}}""")));
 
-        StockQuote quote = api.quote(new UsSymbol("PATH", "유아이패스"));
+        StockQuote quote = apiAt(US_MID_SESSION).quote(new UsSymbol("PATH", "유아이패스"));
 
         assertThat(quote.price().value()).isEqualByComparingTo("15.5800");
         assertThat(exchanges.remembered).containsEntry("PATH", "NYS");
@@ -748,7 +817,7 @@ class KisStockApiTest extends WireMockTest {
                                  "output":{"rsym":"DAMSSCHD","curr":"USD","etyp_nm":"ETF",
                                            "last":"35.1100","base":"35.2100"}}""")));
 
-        StockQuote quote = api.quote(new UsSymbol("SCHD", "SCHD"));
+        StockQuote quote = apiAt(US_MID_SESSION).quote(new UsSymbol("SCHD", "SCHD"));
 
         assertThat(quote.price().value()).isEqualByComparingTo("35.1100");
         assertThat(quote.currency()).isEqualTo(StockQuote.Money.USD);
@@ -834,16 +903,14 @@ class KisStockApiTest extends WireMockTest {
     }
 
     @Test
-    @DisplayName("값이 온 거래소의 일봉이 비어 있으면 종가일을 모른다 — 시세는 실시간으로 나가고 던지지 않는다")
-    void staysLiveWhenTheAnsweringExchangeHasNoBars() {
+    @DisplayName("값이 온 거래소의 일봉이 비어 있으면 종가를 확인하지 못한다 — 정규장 밖이면 Unsupported로 던진다(브레이커는 세지 않는다)")
+    void throwsWhenTheAnsweringExchangeHasNoBars() {
         KisStockApi weekend = apiAt(Instant.parse("2026-08-22T11:00:00Z"));
         stubUsStock();
         stub(US_STOCK_SERIES_PATH, """
                 {"rt_cd":"0","msg_cd":"MCA00000","msg1":"정상처리 되었습니다.","output2":[]}""");
 
-        StockQuote quote = weekend.quote(APPLE);
-
-        assertThat(quote.realtime()).isTrue();
+        assertThatThrownBy(() -> weekend.quote(APPLE)).isInstanceOf(KisStockApi.Unsupported.class);
         server.verify(1, getRequestedFor(urlPathEqualTo(US_STOCK_SERIES_PATH)));
     }
 
@@ -855,10 +922,11 @@ class KisStockApiTest extends WireMockTest {
                 {"rt_cd":"0","output":{"rsym":"DNYSPATH","curr":"USD",
                  "last":"15.5800","base":"15.9900"}}""");
 
-        // 장중 시각 — 장 밖이면 종가일을 알려고 일봉을 한 번 더 받는다(그건 아래 종가 테스트들이 본다)
+        // 일봉은 오늘 장이 열렸는지·종가를 확인하려고 값이 온 거래소에 따로 한 번 받는다(아래 종가 테스트들이 본다) —
+        // 여기서 세는 것은 시세 탐색뿐이다
         apiAt(Instant.parse("2026-08-19T17:00:00Z")).quote(new UsSymbol("PATH", "유아이패스"));
 
-        assertThat(server.getAllServeEvents()).hasSize(1);
+        server.verify(1, getRequestedFor(urlPathEqualTo(US_STOCK_PATH)));
         server.verify(getRequestedFor(urlPathEqualTo(US_STOCK_PATH))
                 .withQueryParam("EXCD", WireMock.equalTo("NYS")));
     }
@@ -881,7 +949,7 @@ class KisStockApiTest extends WireMockTest {
                                 {"rt_cd":"0","output":{"rsym":"DNYSPATH",
                                  "last":"15.5800","base":"15.9900"}}""")));
 
-        StockQuote quote = api.quote(new UsSymbol("PATH", "유아이패스"));
+        StockQuote quote = apiAt(US_MID_SESSION).quote(new UsSymbol("PATH", "유아이패스"));
 
         assertThat(quote.price().value()).isEqualByComparingTo("15.5800");
         assertThat(exchanges.remembered).containsEntry("PATH", "NYS");

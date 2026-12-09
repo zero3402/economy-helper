@@ -16,6 +16,7 @@ import io.saiden.economyhelper.stock.domain.StockQuote;
 import io.saiden.economyhelper.stock.domain.StockSource;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -213,53 +214,68 @@ final class KisUsQuotes {
     /**
      * 미국 <b>종목</b>의 시세와 기준 — {@code price-detail}에는 날짜가 없다({@link UsStock.Quote}).
      *
-     * <p>장중({@link UsSession})이면 읽은 시각의 실시간. 그 밖에는 <b>일봉({@code dailyprice})의 정규장이 끝난 마지막 날짜</b>가
-     * 종가일이다 — <b>출처가 확인한 거래일만 적는다.</b> 달력으로 날짜를 만들면 평일 휴장일이 종가일로 찍힌다(틀린 값).
-     * 일봉을 못 받으면 실시간으로 둔다 — 지수({@link KisQuoteSupport#basisOf})처럼 모른다고 낡았다고 단정하지 않는다.
-     * 받은 일봉은 시리즈 캐시에 심어 차트 조회({@link KisStockApi#dailyBarsOfUs})가 다시 묻지 않게 한다 — /stock과 브리핑은
-     * 어차피 차트를 그리므로 추가 호출이 0이다.
+     * <p><b>실시간은 「정규장 시각이고 오늘 봉이 있다」일 때뿐이다.</b> 그때만 {@code last}·{@code base}를 쓴다.
+     * 그 밖에는 {@code last}를 쓰지 않고 <b>일봉({@code dailyprice})의 정규장이 끝난 마지막 종가와 그 전 종가</b>로 답한다:
+     * <ul>
+     *   <li>정규장 밖의 {@code last}는 종가가 아닐 수 있다 — 한국 낮에는 KIS 미국 주간거래 체결이 {@code last}와
+     *       다음 뉴욕 날짜의 봉으로 온다(실측 2026-12-09, {@link UsSession#settled}). 시간외도 같은 위험이 있다
+     *   <li>정규장 시각에 오늘 봉이 없으면 장이 안 열린 날(평일 휴장일)이다 — 휴장일 표 없이 출처가 확인한 거래일로 가른다
+     * </ul>
+     * 종가일은 <b>출처가 확인한 거래일만 적는다.</b> 달력으로 날짜를 만들면 평일 휴장일이 종가일로 찍힌다(틀린 값).
      *
-     * <p>⚠️ <b>정규장이 끝나지 않은 날의 봉이 있으면 {@code last}는 종가가 아니다</b> — 한국 낮에는 KIS 미국 주간거래 체결이
-     * {@code last}와 다음 뉴욕 날짜의 봉으로 온다({@link UsSession#settled}). 그 값을 (종가)로 적으면 틀린 값이므로
-     * 그 봉을 버리고 <b>마지막 정규장 종가와 그 전 종가로</b> 답한다. 등락은 {@code last}·{@code base}가 아니라 두 종가로 잰다.
-     *
-     * <p>남는 한계: 평일 휴장일의 장중 시각에는 전 거래일 종가가 실시간으로 나간다(휴장일 표를 두지 않는다 —
-     * {@link UsSession}).
+     * <p><b>종가를 확인하지 못하면</b> 정규장 시각에는 {@code last}를 실시간으로 내고(정규장 체결이다), 정규장 밖에는
+     * <b>던진다</b> — 일봉 호출 실패는 그 예외 그대로(브레이커가 센다), 끝난 거래일이 없으면 {@link KisStockApi.Unsupported}
+     * (세지 않는다). 부르는 쪽이 다음 출처(FMP)로 넘어가거나 「잠시 후 다시」로 답한다. 받은 일봉은 시리즈 캐시에 심어 차트 조회({@link KisStockApi#dailyBarsOfUs})가
+     * 다시 묻지 않게 한다. 정규장 중에는 캐시에 오늘 봉이 이미 있으면 묻지 않는다 — 시세 캐시가 끝날 때마다 1초를 쓰지 않는다.
      */
     private StockQuote usStockQuote(UsSymbol symbol, String exchange, Price price, UsStock.Quote quote) {
         Instant now = clock.instant();
+        String key = "us:" + symbol.symbol();
         // 달러 등락률 필드가 없다. t_xrat은 원화 환산가 기준이라 쓰면 틀린 값이 나간다
-        PercentChange change = PercentChange.between(quote.price(), quote.previousClose()).orElse(null);
-        if (UsSession.isOpen(now)) {
-            return usStock(symbol, price, change, new Basis(now, true));
+        StockQuote live = usStock(symbol, price,
+                PercentChange.between(quote.price(), quote.previousClose()).orElse(null), new Basis(now, true));
+        boolean session = UsSession.isOpen(now);
+        if (session && endsToday(series.cached(key), now)) {
+            return live;
         }
         List<DailyBar> bars;
         try {
             bars = usStockBarsAt(exchange, symbol.symbol(), "미국 종목 일봉 " + symbol.symbol());
         } catch (RuntimeException e) {
-            log.info("[kis] 미국 종목 {} 일봉을 못 받아 종가일을 모릅니다 — 실시간으로 둡니다: {}",
-                    symbol.symbol(), FailureReason.of(e));
-            return usStock(symbol, price, change, new Basis(now, true));
+            if (session) {
+                log.info("[kis] 미국 종목 {} 일봉을 못 받았습니다 — 정규장 시각이라 실시간으로 둡니다: {}",
+                        symbol.symbol(), FailureReason.of(e));
+                return live;
+            }
+            // 정규장 밖의 last는 주간거래·시간외 체결일 수 있다 — 종가를 확인 못 하면 내지 않는다(다음 출처로)
+            throw e;
         }
         // DailySeries.recent가 오름차순으로 돌려준다
-        List<DailyBar> settled = bars.stream().filter(bar -> UsSession.settled(bar.date(), now)).toList();
+        List<DailyBar> charted = bars.stream().filter(bar -> UsSession.charted(bar.date(), now)).toList();
+        series.seedBars(key, charted);
+        if (session && endsToday(charted, now)) {
+            return live;
+        }
+        List<DailyBar> settled = charted.stream().filter(bar -> UsSession.settled(bar.date(), now)).toList();
         if (settled.isEmpty()) {
-            log.info("[kis] 미국 종목 {} 정규장이 끝난 일봉이 없어 종가일을 모릅니다 — 실시간으로 둡니다", symbol.symbol());
-            return usStock(symbol, price, change, new Basis(now, true));
+            if (session) {
+                return live;
+            }
+            // KIS가 이 종목의 끝난 거래일을 하나도 모른다 — 장애가 아니라 「모름」이라 브레이커에 세지 않는다
+            throw new KisStockApi.Unsupported("KIS 미국 종목 " + symbol.symbol() + " 정규장이 끝난 일봉이 없어 종가를 확인하지 못합니다");
         }
-        series.seedBars("us:" + symbol.symbol(), settled);
         DailyBar close = settled.getLast();
-        Basis closed = new Basis(KisHeaders.startOfDay(close.date()), false);
-        if (settled.size() == bars.size()) {
-            return usStock(symbol, price, change, closed);
-        }
-        log.info("[kis] 미국 종목 {} — {} 뒤의 봉은 주간거래라 버리고 {} 종가로 답합니다",
-                symbol.symbol(), close.date(), close.date());
-        PercentChange closeChange = settled.size() < 2 ? null
+        PercentChange change = settled.size() < 2 ? null
                 : PercentChange.between(close.close(), settled.get(settled.size() - 2).close()).orElse(null);
-        return Price.of(close.close())
-                .map(closing -> usStock(symbol, closing, closeChange, closed))
-                .orElseGet(() -> usStock(symbol, price, change, new Basis(now, true)));
+        Basis closed = new Basis(KisHeaders.startOfDay(close.date()), false);
+        return usStock(symbol, KisQuoteSupport.require(close.close(), "미국 종목 " + symbol.symbol() + " 종가"),
+                change, closed);
+    }
+
+    /** 이 일봉이 뉴욕 오늘 봉으로 끝나는가 — 정규장 시각에 오늘 봉이 없으면 장이 안 열린 날이다. */
+    private static boolean endsToday(List<DailyBar> bars, Instant now) {
+        return bars != null && !bars.isEmpty()
+                && bars.getLast().date().isEqual(LocalDate.ofInstant(now, Calendars.NEW_YORK));
     }
 
     private static StockQuote usStock(UsSymbol symbol, Price price, PercentChange change, Basis basis) {
