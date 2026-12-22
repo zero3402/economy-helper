@@ -32,8 +32,8 @@ import org.springframework.stereotype.Component;
  * 앞 나흘의 기상청 우위까지 함께 내놓는 셈이지만, 이레를 「기상청 나흘 + 광역 사흘」로 섞는
  * 것보다 낫다.
  *
- * <p>⚠️ <b>키가 없으면 아예 안 부른다</b>({@link #supports}). AccuWeather는 키가 없어도 매
- * 조회마다 헛호출을 한 번 태우는데, 그 실수를 여기서 되풀이하지 않는다.
+ * <p>⚠️ <b>키가 없으면 아예 안 부른다</b>({@link #supports}) — 부르면 조회마다 실패가
+ * 쌓여 브레이커가 열린다.
  */
 @Component
 public class KmaWeatherClient implements WeatherClient {

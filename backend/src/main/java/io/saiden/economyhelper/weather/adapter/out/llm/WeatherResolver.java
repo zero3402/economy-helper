@@ -51,8 +51,8 @@ public class WeatherResolver implements PlaceResolver {
             List.of("하루", "이틀", "사흘", "나흘", "닷새", "엿새", "이레", "여드레", "아흐레", "열흘");
 
     /** 띄어 쓴 「뒤·후」에 붙어도 며칠 뒤로 읽는 말 — 그 밖의 글자가 이어지면 지명이다({@link #endsWord}). */
-    private static final List<String> LATER_TAILS = 
-            List.of("에", "엔", "는", "의", "부터", "까지", "쯤", "정도", "날씨");
+    private static final List<String> LATER_TAILS =
+            List.of("에", "엔", "는", "도", "의", "인", "로", "면", "부터", "쯤", "정도", "날씨");
 
     /** 「N일 뒤」의 N은 두 자리까지다 — {@code 123일 뒤}는 날수가 아니다. */
     private static final int MAX_DAY_DIGITS = 2;
@@ -188,6 +188,10 @@ public class WeatherResolver implements PlaceResolver {
         int end = at + word.length();
         int next = Chars.skipSpaces(text, end);
         if (next == text.length() || text.charAt(next) != '뒤' && text.charAt(next) != '후') {
+            return false;
+        }
+        // 「3일 뒤까지」의 3일 뒤는 시작이 아니라 끝날이다 — 덮으면 물어본 오늘부터의 날들이 빠진다
+        if (text.startsWith("까지", Chars.skipSpaces(text, next + 1))) {
             return false;
         }
         // 붙여 쓴 「10일뒤서울」은 그대로 읽는다 — 띄어 쓴 「후…」만 지명일 수 있다

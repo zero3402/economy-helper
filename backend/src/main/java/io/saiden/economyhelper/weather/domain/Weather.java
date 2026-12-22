@@ -82,8 +82,8 @@ public record Weather(GeoLocation place, List<Daily> days, WeatherSource source,
     /**
      * 하루치.
      *
-     * <p><b>강수는 두 칸이고 보통 한쪽만 찬다.</b> Open-Meteo 예보만 확률을 주고
-     * (재분석은 지나간 날이라 확률이라는 개념이 없다) 나머지는 강수량이다.
+     * <p><b>강수는 두 칸이고 보통 한쪽만 찬다.</b> 예보는 확률을 주고, 재분석은
+     * 지나간 날이라 확률이라는 개념이 없어 강수량을 준다.
      * 한 칸으로 합쳐 담으면 화면에서 <b>강수량을 확률이라 부르게 된다.</b>
      *
      * <p><b>{@code halves}는 그 하루 <i>안</i>의 시각이다</b>(이유는 ADR-0011).
@@ -108,7 +108,7 @@ public record Weather(GeoLocation place, List<Daily> days, WeatherSource source,
             halves = halves == null ? List.of() : List.copyOf(halves);
         }
 
-        /** 확률을 아는 출처(Open-Meteo 예보)가 쓰는 생성자. */
+        /** 확률을 아는 출처(예보)가 쓰는 생성자. */
         public static Daily withChance(LocalDate date, SkyCondition sky,
                                        BigDecimal low, BigDecimal high, Integer precipitationChance) {
             return new Daily(date, sky, low, high, precipitationChance, null, List.of());

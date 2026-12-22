@@ -143,7 +143,7 @@ public final class StockFormatter {
             // 무리 기준과 어긋난 줄에만 표시한다. 맨 밑 기준 줄이 그 값까지 대표하는 것처럼
             // 보이면 거짓말이 된다. 값의 날짜라 값 줄에 함께 둔다.
             //
-            // ⚠️ 시각이 아니라 **날짜**로 비교한다. at이 심볼마다 제 체결 초라 Instant로
+            // ⚠️ 시각이 아니라 **날짜**로 비교한다. at은 종목마다 조회한 시각이라 Instant로
             // 견주면 미국 무리가 가장 최근 것 하나만 빼고 전부 날짜가 붙는다. 날짜로 견주면
             // 남는 것은 진짜 다른 날뿐이다(공공데이터포털 폴백에서 지수와 종목이 하루 어긋날 때).
             //
@@ -250,8 +250,8 @@ public final class StockFormatter {
     /**
      * 그 성격의 기준 시각 — <b>가장 최근 것</b>이다. 그 성격이 없으면 {@code null}.
      *
-     * <p>첫 줄이 아니라 가장 최근 것을 고른다. 미국 무리는 심볼마다 제 체결 초가 와서
-     * 넷이 같은 초일 리가 없다.
+     * <p>첫 줄이 아니라 가장 최근 것을 고른다. 실시간 값은 종목마다 조회한
+     * 시각을 달고 와서 넷이 같은 초일 리가 없다.
      */
     private static Instant basisOf(List<StockQuote> quotes, boolean realtime) {
         return quotes.stream().filter(quote -> quote.realtime() == realtime)

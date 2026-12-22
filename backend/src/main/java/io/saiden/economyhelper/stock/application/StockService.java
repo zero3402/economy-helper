@@ -395,7 +395,7 @@ public class StockService {
     /**
      * @param fund 색인이 ETF·ETN이라고 알려 줬나. 참이면 클라이언트가 <b>목표주가 조회만</b>
      *             건너뛴다 — 증권사가 목표가를 내는 것은 기업이라 ETF에 물으면 늘 0행이다.
-     *             <b>배당은 묻는다</b>: ETF의 분배금이 같은 배당일정 응답에 온다(실측 2026-09-08, 코드가 보내는 ±180일 창 — KODEX 200(069500) 두 행).
+     *             <b>배당은 묻는다</b>: ETF의 분배금이 같은 배당일정 응답에 온다(실측 2026-09-08).
      *             코드만 있는 경로는 색인에 코드를 대 본다({@link #fundByCode})
      */
     Optional<Answer> stockAnswer(String code, boolean fund) {

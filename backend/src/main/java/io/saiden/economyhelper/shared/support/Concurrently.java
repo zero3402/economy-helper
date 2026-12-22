@@ -19,7 +19,7 @@ import java.util.function.Supplier;
  * {@code resilience4j} 레이트리미터가 맡는다 — 그게 원래 그 일을 하는 자리다.
  *
  * <p><b>실패를 여기서 감추지 않는다.</b> 한 건이 던지면 그대로 올린다. "하나 죽어도 나머지는
- * 나간다"는 판단은 호출자마다 다르고({@code FeedFetcher}는 빈 목록, 브리핑은 통 단위 실패),
+ * 나간다"는 판단은 호출자마다 다르고({@code NewsService}는 그 매체만 건너뛰고, 브리핑은 통 단위 실패),
  * 이미 각자 자리에 구현돼 있다.
  */
 public final class Concurrently {

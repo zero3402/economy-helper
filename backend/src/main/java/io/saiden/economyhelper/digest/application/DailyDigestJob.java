@@ -136,7 +136,7 @@ public class DailyDigestJob extends TriggerableJob {
 
         // ⚠️ 여기부터 release 판단까지는 **무엇이 새어도 슬롯을 되돌려야 한다.** section()이
         //    RuntimeException을 값으로 바꾸지만 Error와 인터럽트(Concurrently가 IllegalStateException으로
-        //    올린다 — 배포 중 종료가 그 경로)는 그대로 새고, 그러면 슬롯은 잡힌 채 아무것도 안 나가
+        //    올린다 — 종료 유예를 넘긴 배포가 그 경로)는 그대로 새고, 그러면 슬롯은 잡힌 채 아무것도 안 나가
         //    그날 창의 나머지 틱이 전부 「이미 보냈다」가 된다. 한 통이라도 나갔으면 되돌리지 않는다
         try {
             collectAndSend(delivered, failed, uncertain);

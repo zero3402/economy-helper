@@ -10,7 +10,8 @@ public interface CoinResolver {
 
     /**
      * @param normalizedQuery {@code QueryNormalizer.normalize}로 다듬은 검색어 — 캐시 키다
-     * @return 짚어 낸 코인. 실패하거나 특정하지 못하면 {@link Optional#empty()}
+     * @return 짚어 낸 코인. 특정하지 못하면 {@link Optional#empty()}
+     * @throws RuntimeException 해석기가 죽었을 때 — 「못 찾음」이 아니라 「잠시 후 다시」다
      */
     Optional<ResolvedCoin> resolve(String normalizedQuery);
 }

@@ -272,7 +272,7 @@ public class KisTokenStore {
         try {
             return Cached.parse(redis.opsForValue().get(KEY));
         } catch (RuntimeException e) {
-            log.warn("[kis] 토큰 캐시(Redis) 조회 실패 — 메모리 사본으로 넘어갑니다: {}", e.toString());
+            log.warn("[kis] 토큰 캐시(Redis) 조회 실패: {}", e.toString());
             return null;
         }
     }

@@ -32,12 +32,6 @@ import org.springframework.stereotype.Component;
 /**
  * 국내 종목의 <b>목표주가·배당</b> — KIS {@code invest-opinion}과 예탁원정보(배당일정) {@code ksdinfo/dividend}.
  *
- * <p>엔드포인트 이름이 「투자의견」이라 로그·예외 문구는 그 이름을 그대로 쓰지만,
- * <b>그 응답에서 읽는 것은 목표가뿐이다</b>(아래 ⚠️ 참고).
- *
- * <p><b>둘 다 모의 계정에서도 200이다</b>(실측 투자의견 2026-08-20 · 배당일정 2026-09-07) —
- * <b>막힌 것과 안 해 본 것은 다르다.</b>
- *
  * <p><b>투자의견 응답은 컨센서스가 아니라 발표 건이다</b>(실측 2026-08-21, 삼성전자 7~8월 12행):
  *
  * <pre>
@@ -45,60 +39,32 @@ import org.springframework.stereotype.Component;
  *  "invt_opnn":"BUY","invt_opnn_cls_code":"2","hts_goal_prc":"350000", …}
  * </pre>
  *
- * 그래서 {@link InvestOpinions}가 증권사별 최신 한 건만 남겨 접는다 — 자주 내는 증권사가
- * 여러 표를 갖지 않게 하려는 것이다.
+ * 그래서 {@link InvestOpinions}가 증권사별 최신 한 건만 남겨 접는다. ⚠️ <b>읽는 것은 목표가뿐이다</b> — 의견
+ * 등급({@code invt_opnn}·{@code invt_opnn_cls_code})은 표기도 코드도 갈려 쓰지 않는다 → ADR-0001.
  *
- * <p>⚠️ <b>그 응답에서 읽는 것은 목표가뿐이다.</b> 같은 행에 {@code invt_opnn}(의견 글자)이
- * 함께 오지만 <b>읽지 않는다</b> — 투자의견을 화면에서 걷어냈기 때문이다. 다시 넣을 일이
- * 있으면 {@code invt_opnn_cls_code}를 등급으로 쓰지 말 것: 실측에서 코드 하나에
- * {@code Strong BUY}·{@code Hold}·{@code Outperform}·{@code Buy}가 섞여 있었고, 같은 응답
- * 안에서 표기도 갈렸다({@code "BUY"} 키움·삼성 / {@code "매수"} 한국투자).
- *
- * <p><b>배당은 예탁원정보(배당일정)가 준다</b> — 실측 2026-09-07, 삼성전자 {@code F_DT=20260301}:
+ * <p><b>배당은 예탁원정보(배당일정)가 준다</b> — 실측과 결정은 → ADR-0005:
  *
  * <pre>
- * {"output1":[{"record_date":"20260630","sht_cd":"005930","isin_name":"삼성전자","divi_kind":"분기",
- *              "face_val":"100","per_sto_divi_amt":"374","divi_rate":"374.00","stk_divi_rate":"0.00",
- *              "divi_pay_dt":"2026/08/28","stk_div_pay_dt":"","odd_pay_dt":"","stk_kind":"보통","high_divi_gb":"Y"},
- *             {"record_date":"20260331", … "per_sto_divi_amt":"372","divi_pay_dt":"2026/05/29", …}],
- *  "rt_cd":"0","msg_cd":"MCA00000","msg1":"정상처리 되었습니다."}
+ * {"output1":[{"record_date":"20260630","sht_cd":"005930","divi_kind":"분기",
+ *              "per_sto_divi_amt":"374","divi_pay_dt":"2026/08/28", …}], "rt_cd":"0", …}
  * </pre>
  *
  * <ul>
  *   <li>⚠️ <b>날짜 모양이 한 행 안에서 갈린다</b> — {@code record_date}는 {@code yyyyMMdd}, {@code divi_pay_dt}는
  *       {@code yyyy/MM/dd}. 하나로 읽으면 한쪽이 조용히 죽는다
- *   <li>⚠️ <b>{@code F_DT}·{@code T_DT}는 기준일을 거른다.</b> 지급일은 기준일 뒤 두 달~넉 달이라(실측: 결산 기준일
- *       {@code 20251231} → 지급 {@code 2026/04/17}) 되짚어야 「지급일만 남은 분기」가 들어오고,
- *       <b>연 1회 배당은 되짚기가 365일을 넘어야</b> 한 건이라도 들어온다 —
- *       {@link #DIVIDEND_LOOKBACK_DAYS}에 그 산술이 있다. 앞으로는 {@value #DIVIDEND_LOOKAHEAD_DAYS}일을 본다
- *   <li>⚠️ <b>배당금 {@code "0"}·지급일 {@code ""}인 행이 온다</b>(실측 SK하이닉스 결산 {@code 20251231}) — 아직 안
- *       정해진 것이고 값이 아니다. 고르는 규칙은 {@link Dividend#nextOf}가 든다(FMP와 같은 규칙)
+ *   <li>⚠️ <b>{@code F_DT}·{@code T_DT}는 지급일이 아니라 기준일을 거른다</b>({@link #DIVIDEND_LOOKBACK_DAYS})
+ *   <li>⚠️ <b>배당금 {@code "0"}·지급일 {@code ""}인 행이 온다</b> — 아직 안 정해진 것이고 값이 아니다.
+ *       고르는 규칙은 {@link Dividend#nextOf}가 든다
  *   <li>⚠️ 배열 이름이 {@code output1}이다 — 투자의견은 {@code output}이다. 잘못 적으면 오류 없이 빈 목록이다
- *   <li>{@code SHT_CD}가 종목을 거른다(실측: 우선주 {@code 005935}는 제 행만 온다). 한 종목·한 해면 몇 행이라
- *       연속조회({@code tr_cont=M})는 일어나지 않는다(실측 {@code E})
  * </ul>
  *
- * <p>⚠️ <b>종목당 KIS 호출이 둘이 됐다</b> — 간격 1초가 하나 더 든다. 12시간 캐시({@code CacheNames.KIS_OUTLOOK})가
- * 그 대가의 방어이고, 브리핑의 국내 종목 둘은 첫 조회에 2초를 더 낸다.
+ * <p>⚠️ <b>ETF·ETN에는 투자의견만 건너뛴다 — 배당은 묻는다.</b> 목표가는 늘 0행이지만 분배금은 같은 배당일정
+ * 응답에 온다. 그래서 캐시 열쇠도 <b>코드뿐</b>이다 — {@code fund}가 달라도 결과가 같다.
  *
- * <p>⚠️ <b>ETF·ETN에는 투자의견만 건너뛴다 — 배당은 묻는다.</b> 색인이 알려 준 종목에 목표가를 물으면
- * 늘 0행이지만(실측 426030), <b>분배금은 같은 배당일정 응답에 실제로 온다</b>
- * (실측 2026-09-08, ±180일 창 — KODEX 200(069500) 두 행 — 기준일 {@code 20260731}·지급 {@code 2026/08/04}·183원 /
- * {@code 20260430}·{@code 2026/05/06}·446원). 「ETF에는 전망이 없다」로 한 덩어리로 건너뛰면
- * <b>있는 값을 알면서 버린다.</b> ⚠️ <b>실측은 코드가 보내는 파라미터로 잰다</b>.
+ * <p>⚠️ <b>하나라도 받았으면 그것으로 답하고 담는다.</b> 「하나라도 실패하면 던진다」로 좁히면 아무것도 안 담겨
+ * 조회마다 시세와 공유하는 KIS 간격 문을 2초씩 다시 쓴다. 다시 될 수도 있는 실패만 예외다({@link #rethrowIfFailedForNow}).
  *
- * <p>캐시 열쇠는 <b>코드뿐</b>이다({@code fund}를 안 섞는다). 같은 코드에 다른 플래그가 올 수는 있지만
- * (이름으로 찾으면 참, 코드로 찾으면 거짓) ETF의 투자의견이 0행이라 <b>결과가 같다</b> — 열쇠에 넣으면
- * ETF마다 항목이 둘이 되고 그 플래그는 우리 색인의 산물이라 판 번호까지 딸려 온다.
- *
- * <p>⚠️ <b>하나라도 받았으면 그것으로 답하고 담는다.</b> 「하나라도 실패하면 던진다」로 좁히면
- * 아무것도 안 담겨 조회마다 <b>KIS 문 2초</b>를 다시 쓰고(그 문은 시세와 <b>공유</b>다),
- * 값이 안 바뀌는 실패(파싱 같은 것)는 <b>영원히 되풀이되며 브레이커를 태운다.</b>
- * 치르는 값은 「500 한 번에 배당 줄이 최대 반나절 안 보인다」이고 스스로 낫는다.
- * <b>둘 다 실패했을 때만</b> 던지고, 그때 <b>원래 예외를 그대로</b> 올린다.
- *
- * <p>⚠️ <b>실패를 삼키지 않는다 — 던진다.</b> 빈 값으로 삼키면 {@code @CircuitBreaker}가 <b>정상
- * 반환을 보고 성공을 세어</b> 영원히 안 열리고, KIS가 죽은 동안 조회마다 간격 1초를 헛되이 쓴다.
+ * <p>⚠️ <b>실패를 삼키지 않는다 — 던진다.</b> 삼키면 {@code @CircuitBreaker}가 성공으로 세어 영원히 안 열린다.
  * <b>삼키는 일은 {@code StockService}가</b> 브레이커가 실패를 본 뒤에 한다.
  *
  * <p>빈 값은 <b>값</b>이다 — 그 종목에 의견을 낸 증권사가 없고 잡힌 배당이 없다는 뜻이고, 그건 실패가 아니다.
@@ -130,16 +96,11 @@ public class KisDomesticOutlookClient implements DomesticOutlookClient {
     /**
      * 배당을 며칠치 <b>되짚을지</b> — <b>연 1회 주기(365)를 넘어야 한다.</b>
      *
-     * <p>{@code F_DT}는 <b>기준일</b>을 거르는데 <b>예탁원은 다음 기준일을 미리 올리지 않는다</b>
-     * (실측: 삼성전자 다음 분기 0행). 그래서 쓸 수 있는 것은 사실상 <b>이미 지난 마지막 기준일</b>이고,
-     * 그것이 창 밖으로 나가면 응답이 <b>0행</b>이 되어 배당 블록이 통째로 사라진다. 180일이면
-     * <b>연 1회 결산배당</b>(국내 다수) 종목이 6월 말부터 12월까지 빈칸이다 — 실측(2026-09-08)
-     * {@code 426030}(마지막 기준일 {@code 20251230})이 ±180일 창에서 0행, {@code F_DT=20250101}로는 1행.
+     * <p><b>예탁원은 다음 기준일을 미리 올리지 않으므로</b> 쓸 수 있는 것은 사실상 이미 지난 마지막 기준일이다. 그것이
+     * 창 밖으로 나가면 0행이 되어, 180일이면 <b>연 1회 결산배당</b> 종목이 반년 가까이 빈칸이다 → ADR-0005.
      * ⚠️ 분기배당 표본(삼성전자·SK하이닉스)으로는 이것이 안 보인다.
      *
-     * <p>새 호출은 없다. 같은 요청의 파라미터만 넓히고 응답이 몇 행 늘 뿐이다(분기배당 6~7행 ·
-     * 연 1회 1~2행). 옛 배당이 화면에 새지도 않는다 — {@link Dividend#nextOf}가 앞으로 올 것이
-     * 없을 때 <b>가장 최근에 끝난 한 건</b>만 고른다.
+     * <p>옛 배당이 화면에 새지 않는다 — {@link Dividend#nextOf}가 앞으로 올 것이 없을 때 가장 최근 한 건만 고른다.
      */
     private static final int DIVIDEND_LOOKBACK_DAYS = 400;
 
@@ -227,6 +188,13 @@ public class KisDomesticOutlookClient implements DomesticOutlookClient {
         return Dividend.nextOf(dividendRowsOf(response), today);
     }
 
+    /** 다시 될 수도 있는 실패(초당 한도 등)면 던진다 — 반쪽 전망을 12시간 담지 않는다. */
+    private static void rethrowIfFailedForNow(Fetched<?> call) {
+        if (call.failure() != null && KisHeaders.failedForNow(call.failure())) {
+            throw call.failure();
+        }
+    }
+
     /**
      * 실패한 다리의 <b>예외를 그대로</b> 올린다 — 감싸지 않는다.
      *
@@ -237,12 +205,6 @@ public class KisDomesticOutlookClient implements DomesticOutlookClient {
      *
      * <p>부를 자리에서 「성공한 것이 하나도 없다」를 이미 확인하므로 실패가 적어도 하나는 있다.
      */
-    private static void rethrowIfFailedForNow(Fetched<?> call) {
-        if (call.failure() != null && KisHeaders.failedForNow(call.failure())) {
-            throw call.failure();
-        }
-    }
-
     private static void rethrowFirstFailure(Fetched<?>... calls) {
         RuntimeException first = null;
         for (Fetched<?> call : calls) {

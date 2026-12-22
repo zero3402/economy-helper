@@ -44,9 +44,6 @@ public class DataGoStockClient implements DomesticStockClient, StockNameSearch {
 
     private static final Logger log = LoggerFactory.getLogger(DataGoStockClient.class);
 
-    // 기준일을 옮기는 시간대·형식은 패키지 공용({@code DataGoRequest})이다 — 여기 따로 두면
-    // 한쪽만 고쳐지는 날이 온다
-
     private final StockPriceApi stocks;
     private final MarketIndexApi indices;
     private final EtfPriceApi etfs;

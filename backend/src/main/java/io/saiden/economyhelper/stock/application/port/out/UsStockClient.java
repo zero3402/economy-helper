@@ -14,7 +14,7 @@ import io.saiden.economyhelper.stock.domain.StockQuote;
 public interface UsStockClient extends StockClient {
 
     /**
-     * @param symbol 심볼·표시 이름·KIS 조회 키를 함께 든다. <b>이름이 인자에 있는 이유는
+     * @param symbol 심볼과 표시 이름을 함께 든다. <b>이름이 인자에 있는 이유는
      *               응답에서 못 얻기 때문이다</b> — KIS는 이름을 아예 안 주고 FMP는 영문명을 준다
      * @throws RuntimeException 못 주면 무조건 던진다. KIS 대응이 없는 심볼도 여기에 해당한다
      */

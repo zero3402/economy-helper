@@ -97,7 +97,7 @@ public class StockListings {
 
     /**
      * @return 이름으로 찾은 상장 하나. 없으면 빈손 — 「없다」는 장애가 아니다
-     * @throws RuntimeException 마스터를 못 받았을 때(브레이커 열림 포함). 부르는 쪽이 삼킨다
+     * @throws RuntimeException 마스터를 못 받았을 때(브레이커 열림 포함). 어떻게 답할지는 부르는 쪽이 정한다
      */
     public Optional<Listing> find(String query) {
         return index().find(query);
@@ -106,7 +106,7 @@ public class StockListings {
     /**
      * 정규화한 이름이 <b>똑같은</b> 상장만 — 부분일치를 받으면 틀린 값이 나가는 자리가 쓴다.
      *
-     * @throws RuntimeException 마스터를 못 받았을 때. 부르는 쪽이 삼킨다
+     * @throws RuntimeException 마스터를 못 받았을 때. 어떻게 답할지는 부르는 쪽이 정한다
      */
     public Optional<Listing> exact(String name) {
         return index().exact(name);
@@ -115,7 +115,7 @@ public class StockListings {
     /**
      * 사본을 미리 만든다 — 기동 직후 첫 {@code /stock}이 마스터 두 파일(찬 캐시 ~3초)을 기다리지 않게.
      *
-     * @throws RuntimeException 마스터를 못 받았을 때. 부르는 쪽이 삼킨다
+     * @throws RuntimeException 마스터를 못 받았을 때. 어떻게 답할지는 부르는 쪽이 정한다
      */
     public void preload() {
         index();
@@ -171,7 +171,7 @@ public class StockListings {
      * 이름의 토큰을 다 품어 통과한다. 그래서 <b>이름이 딱 맞는 상장이 있으면 그것과 코드가 같아야</b> 하고,
      * 없을 때만(넓은 이름 {@code TIME 나스닥100}) 품는지로 본다.
      *
-     * @throws RuntimeException 마스터를 못 받았을 때. 부르는 쪽이 삼킨다
+     * @throws RuntimeException 마스터를 못 받았을 때. 어떻게 답할지는 부르는 쪽이 정한다
      */
     public boolean sameListing(Listing listed, String name) {
         return index().exact(name)

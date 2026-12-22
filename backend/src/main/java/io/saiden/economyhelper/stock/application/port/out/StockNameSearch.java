@@ -13,7 +13,7 @@ public interface StockNameSearch {
 
     /**
      * @return 시가총액 1위 후보의 시세. 걸리는 종목이 없으면 빈손
-     * @throws RuntimeException 조회 실패 — 부르는 쪽이 삼킨다
+     * @throws RuntimeException 조회 실패 — 부르는 쪽이 장애로 적어 「못 찾음」과 가른다
      */
     Optional<StockQuote> byName(String name);
 }

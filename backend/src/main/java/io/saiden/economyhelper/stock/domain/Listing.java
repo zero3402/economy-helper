@@ -5,7 +5,7 @@ package io.saiden.economyhelper.stock.domain;
  *
  * @param code      단축코드 {@code 005930}·{@code 0019K0} — KIS 국내 시세의 조회 키
  * @param name      한글 상장명 {@code TIME 미국나스닥100액티브}. 브랜드는 영문 그대로 온다
- * @param group     그룹코드 {@code ST}·{@code EF}·{@code EN}. 화면에 안 쓰고 로그·테스트가 본다
+ * @param group     그룹코드 {@code ST}·{@code EF}·{@code EN}. 화면에 안 쓰고 ETF·ETN을 가르는 데 쓴다({@link #fund})
  * @param marketCap 시가총액(억). 동명 후보를 가르는 내부 신호 — 공공데이터포털의 {@code mrktTotAmt}와 같은 자리
  */
 public record Listing(String code, String name, String group, long marketCap) {

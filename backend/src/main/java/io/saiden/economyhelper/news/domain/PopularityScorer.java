@@ -164,7 +164,7 @@ public class PopularityScorer {
      * 본문에만 있으면 <b>언급한</b> 것이다. 한 덩어리로 세면 "환율 기사인데 금리를 한 줄 언급"한
      * 것이 {@code /news 금리}의 1위로 올라온다.
      *
-     * @param normalized {@link #usable}을 거친 묶음
+     * @param normalized {@link KeywordGroup#usable}을 거친 묶음
      */
     private static double matchScore(String title, String body, List<KeywordGroup> normalized) {
         if (normalized.isEmpty()) {

@@ -64,14 +64,6 @@ public class FmpUsOutlookClient implements UsOutlookClient {
     private static final String TARGET = "/stable/price-target-consensus";
     private static final String EARNINGS = "/stable/earnings";
 
-    /**
-     * 실적발표일을 자르는 달력 — <b>그 시장의 것</b>이다.
-     *
-     * <p>FMP가 주는 날짜는 미국 거래일이므로 KST로 자르면 하루가 어긋난다. 오전 9시 브리핑에서
-     * 어제(현지) 발표를 「다음 예정」으로 적는 일이 생긴다 — 날씨가 「조회한 지역의 현지
-     * 달력으로 자른다」고 세운 규칙과 같은 자리다.
-     */
-
     private final RestClient restClient;
     private final String baseUrl;
     private final String apiKey;

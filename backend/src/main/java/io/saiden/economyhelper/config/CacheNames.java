@@ -42,18 +42,11 @@ public final class CacheNames {
     /**
      * 지명 → 좌표. <b>v3</b> — 시간대를 못 읽은 지점을 UTC로 대신 담던 것을 빈손으로 바꿨다
      * ({@code GeocodingApi}). v2에는 UTC가 든 지점이 30일 남아 그 도시의 하루를 엉뚱하게 자른다.
-     * (v2는 후보 선택 규칙 — 인구 없는 후보를 첫 줄로 집던 것을 빈손으로 — 을 바꾸며 올렸다.)
      */
     public static final String GEOCODE = "geocode-v3";
 
     /**
      * 날씨 검색어 해석. <b>v7</b> — v6에는 「16일 후쿠오카」를 16일 뒤로 읽은 답이 7일 남는다.
-     * v6 — 「N일 뒤」를 전각 접은 키에서 읽고 공백을 유니코드 공백으로 접는다. v5에는
-     * {@code １０일 뒤}·{@code 10일　뒤}(전각)를 그달 10일로 읽은 답이 키 {@code 10일 뒤}에 7일 남는다.
-     * v5 — 친 글자의 「N일 뒤·후」를 며칠 뒤로 덮는다. v4에는 「10일 뒤」를 그달 10일로
-     * 읽은 답이 7일 남는다. v4 — 키가 날짜 기호를 지키고({@code 1/11}≠{@code 11/1}), 프롬프트가 친 그대로의 검색어(띄어쓰기·날짜 기호)를 보고,
-     * 「주말」을 일수 2가 아니라 {@code weekend}로 받는다. v3에는 공백을 지운 입력으로 낸 답과
-     * 「주말 → 오늘·내일」이 7일 남는다(v3: LLM의 {@code "null"} 리터럴을 담기 전에 다듬었다).
      */
     public static final String WEATHER_RESOLVE = "weather-resolve-v7";
 
@@ -67,13 +60,12 @@ public final class CacheNames {
     /**
      * 코인 검색어 해석. <b>v4</b> — 티커 모양({@code [A-Z0-9]{1,20}})이 아닌 답은 담지 않는다.
      * v3에는 {@code BTC/USDT}·한글 같은 답이 그대로 담겨 바이낸스에 나갈 수 있었다(규칙이 바뀌었다 — 4.2).
-     * v2에는 LLM이 준 날것이 담겨 있다.
      */
     public static final String CRYPTO_RESOLVE = "crypto-resolve-v4";
 
     // ── 나머지: 상대가 준 값이다. 판이 붙은 것은 담는 모양이 바뀌어서다 ─────────
 
-    /** 기사 목록. 10분 — 09시 발송 창(09~10시, 10분마다)이 같은 기사를 다시 집지 않게 하는 값이다. */
+    /** 기사 목록. 10분 — 발송 창(09:00~10:50, 10분마다)이 같은 기사를 다시 집지 않게 하는 값이다. */
     public static final String FEED = "feed";
 
     /** 기사 번역. 7일 — 같은 기사를 두 번 번역하지 않는다. */
@@ -188,8 +180,7 @@ public final class CacheNames {
     public static final String STOCK_SERIES = "stock-series-v2";
 
     // ⚠️ 환율 셋은 v3다 — 담는 모양이 바뀌었다(FxRate에서 늘 USD·KRW였고 아무도 읽지 않던 base·quote 칸을 뺐다).
-    //    수명이 짧아도 모양이 바뀌면 올린다(CRYPTO_PRICE와 같다). v2는 live가 붙으며 올렸다 — 옛 항목은 live가
-    //    없어 거짓으로 읽히고 실시간 값이 「(종가)」로 찍혔다
+    //    수명이 짧아도 모양이 바뀌면 올린다(CRYPTO_PRICE와 같다)
 
     /** 유럽중앙은행 환율. */
     public static final String FX = "fx-v3";

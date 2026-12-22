@@ -33,11 +33,7 @@ import org.springframework.web.client.RestClient;
  * 업비트 시세 API. 인증이 없는 공개 엔드포인트(마켓 목록·시세·일봉)만 부른다.
  *
  * <p><b>초당 10회 / IP 제한이 있다</b>(quotation 그룹 공유). {@code @RateLimiter}로 8회로
- * 낮춰 잡고, 마켓 목록은 6시간 캐시해 아예 부르지 않는다.
- *
- * <p>{@link UpbitMarketIndex}와 분리한 이유는 {@code @Cacheable}·{@code @CircuitBreaker}가
- * 프록시 기반이라서다 — 같은 클래스 안에서 부르면 프록시를 타지 않아 캐시도 브레이커도
- * 조용히 무력화된다({@code HackerNewsApi}가 이미 같은 이유로 분리돼 있다).
+ * 낮춰 잡고, 마켓 목록은 6시간 캐시한다.
  *
  * <p>실패는 삼키지 않고 던진다. "시세를 못 가져왔다"를 사용자에게 알릴지는 호출자가 정한다.
  */

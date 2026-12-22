@@ -60,11 +60,6 @@ public class PolygonDividendClient implements UsDividendClient {
     /** 몇 행을 받을지 — 월배당이 있어 한 해를 덮으려면 열둘이 필요하다. */
     private static final int ROWS = 12;
 
-    /**
-     * 배당 날짜를 자르는 달력 — <b>그 시장의 것</b>이다({@code FmpUsOutlookClient}와 같은 판단).
-     * KST로 자르면 기준일 당일 아침에 그 줄이 사라진다.
-     */
-
     private final RestClient restClient;
     private final String baseUrl;
     private final String apiKey;

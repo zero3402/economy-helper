@@ -32,8 +32,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class FmpStockClient implements UsStockClient {
 
-    /** 종가의 기준 시각 — 종가일 00시(KST). {@code DataGoStockClient}·{@code KisHeaders.startOfDay}와 같은 모양이다. */
-
     private final FmpApi api;
     private final Clock clock;
 

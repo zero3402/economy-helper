@@ -31,7 +31,7 @@ public enum WeatherSource {
     KMA("기상청", true),
 
     /**
-     * 국외 1순위이자 국내 2순위. 유일하게 API 키가 필요하고, 무료 등급은 <b>하루 50회·5일까지</b>다.
+     * 국외 1순위이자 국내 2순위. 무료 등급은 <b>하루 50회·5일까지</b>다.
      *
      * <p>5일을 넘는 기간은 아예 부르지 않는다({@code AccuWeatherClient.supports}) — 못 하는
      * 일을 시켜 실패를 쌓지 않는다. 그 기간은 Open-Meteo가 맡는다.
