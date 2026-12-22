@@ -375,7 +375,7 @@ final class StockLookup {
         String symbol = ticker.get();
         // ⚠️ 해석기가 이미 이 심볼을 줬으면 그 조회가 방금 실패한 것이다 — 똑같은 것을 다시
         //    물어도 결과가 같고, 거래소 셋을 한 번 더 훑어 간격 문에서 3초를 더 쓴다
-        if (symbol.equals(already)) {
+        if (symbol.equals(StockService.classShare(already).orElse(already))) {
             return Optional.empty();
         }
         log.info("[stock] '{}'를 미국 티커로 한 번 더 찾습니다", symbol);

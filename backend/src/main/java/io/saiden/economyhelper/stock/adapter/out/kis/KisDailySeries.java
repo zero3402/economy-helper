@@ -49,17 +49,27 @@ final class KisDailySeries {
      * ({@link KisStockApi#dailyBars}·{@link KisStockApi#dailyBarsOfIndex})의 {@code @Cacheable} 키와 <b>글자까지 같아야</b> 한다.
      * 빈 행은 넣지 않고(그 캐시의 {@code unless}와 같다), 캐시 실패는 삼킨다 — 차트는 보충이다.
      */
-    void seedSeries(String key, JsonNode rows) {
-        if (caches == null || rows == null || !rows.isArray()) {
-            return;
+    void seedSeries(String key, List<Bar> rows) {
+        seedBars(key, barsOf(rows));
+    }
+
+    /**
+     * 시세 응답의 {@code output2}를 행으로 읽는다.
+     *
+     * <p>⚠️ <b>던지지 않는다</b> — 행 하나(숫자 아닌 종가)가 시세까지 던지면 폴백이 돌고 {@code kisStock}
+     * 브레이커에 실패가 쌓인다. 시세는 {@code output2}를 몰라도 나가야 한다.
+     *
+     * @return 못 읽으면 빈 목록
+     */
+    static List<Bar> rowsOf(JsonNode output2, String what) {
+        if (output2 == null || !output2.isArray()) {
+            return List.of();
         }
-        // ⚠️ 변환부터 전부 여기 안에서 한다 — 행 하나(잘못된 날짜·숫자 아닌 종가)가 시세까지 던지면
-        //    폴백이 돌고 kisStock 브레이커에 실패가 쌓인다. 시세는 output2를 몰라도 나가야 한다
         try {
-            List<Bar> parsed = BAR_ROWS.readValue(rows);
-            seedBars(key, barsOf(parsed));
+            return BAR_ROWS.readValue(output2);
         } catch (RuntimeException e) {
-            log.warn("[kis] {} 차트 캐시를 못 채웠습니다 — 차트 조회가 따로 부릅니다: {}", key, FailureReason.of(e));
+            log.warn("[kis] {} 일별 행을 못 읽었습니다 — 차트 조회가 따로 부릅니다: {}", what, FailureReason.of(e));
+            return List.of();
         }
     }
 
@@ -116,7 +126,7 @@ final class KisDailySeries {
     }
 
     static List<DailyBar> barsOf(List<Bar> rows) {
-        return rows == null ? List.of() : toBars(rows, Bar::on, Bar::close, day -> true);
+        return toBars(rows, Bar::on, Bar::close, day -> true);
     }
 
     /** 일별 행을 일봉으로 — 국내·미국 종목({@link Bar})과 해외지수({@link KisChartPrice.Bar})가 칸 이름만 다르다. */
@@ -140,15 +150,7 @@ final class KisDailySeries {
      *
      * @return 못 읽으면 {@code null}(모름). 시세는 이것 때문에 던지지 않는다
      */
-    static LocalDate latestDateOf(JsonNode rows) {
-        if (rows == null || !rows.isArray()) {
-            return null;
-        }
-        try {
-            List<Bar> parsed = BAR_ROWS.readValue(rows);
-            return KisHeaders.latestOf(parsed.stream().filter(Objects::nonNull).map(Bar::on));
-        } catch (RuntimeException e) {
-            return null;
-        }
+    static LocalDate latestDateOf(List<Bar> rows) {
+        return KisHeaders.latestOf(rows.stream().filter(Objects::nonNull).map(Bar::on));
     }
 }

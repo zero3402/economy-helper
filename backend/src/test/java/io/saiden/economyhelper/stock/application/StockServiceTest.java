@@ -385,6 +385,17 @@ class StockServiceTest {
     }
 
     @Test
+    @DisplayName("해석기가 「BRK-B」로 준 것과 친 「brk.b」는 같은 종목이다 — 방금 실패한 것을 다시 훑지 않는다")
+    void treatsClassShareSpellingsAsTheSameTicker() {
+        FakeUs kis = us(StockSource.KIS, Map.of());
+        StockService service = service(List.of(), List.of(kis),
+                resolver(new ResolvedStock("US", "STOCK", "BRK-B", "버크셔")), new RecordingNames(Map.of()));
+
+        assertThat(service.quote("brk.b")).isEmpty();
+        assertThat(kis.askedSymbols).hasSize(1);
+    }
+
+    @Test
     @DisplayName("⚠️ 해석기가 이미 준 티커를 다시 묻지 않는다 — 거래소 셋을 두 번 훑는다")
     void neverRepeatsTheSameTickerLookup() {
         // KIS는 심볼당 거래소 셋을 1초 간격으로 훑는다. 같은 심볼을 두 번 물으면 3초가

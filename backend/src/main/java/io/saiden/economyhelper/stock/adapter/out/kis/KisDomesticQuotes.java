@@ -8,6 +8,7 @@ import io.saiden.economyhelper.shared.domain.DailyBar;
 import io.saiden.economyhelper.shared.domain.PercentChange;
 import io.saiden.economyhelper.shared.domain.Price;
 import io.saiden.economyhelper.stock.adapter.out.kis.KisQuoteSupport.Basis;
+import io.saiden.economyhelper.stock.adapter.out.kis.KisStockResponses.Bar;
 import io.saiden.economyhelper.stock.adapter.out.kis.KisStockResponses.DailyChart;
 import io.saiden.economyhelper.stock.adapter.out.kis.KisStockResponses.DomesticIndex;
 import io.saiden.economyhelper.stock.adapter.out.kis.KisStockResponses.DomesticStock;
@@ -87,8 +88,9 @@ final class KisDomesticQuotes {
         DomesticStock.Quote quote = response.output();
 
         Price price = KisQuoteSupport.require(quote == null ? null : quote.price(), "국내 종목 " + code);
-        series.seedSeries("stock:" + code, response.bars());
-        Basis basis = support.basisOf(KisDailySeries.latestDateOf(response.bars()), SEOUL);
+        List<Bar> rows = KisDailySeries.rowsOf(response.bars(), "국내 종목 " + code);
+        series.seedSeries("stock:" + code, rows);
+        Basis basis = support.basisOf(KisDailySeries.latestDateOf(rows), SEOUL);
         // 이름은 응답이 준다 — 국내 종목은 KIS가 한글명을 제대로 준다(실측: '삼성전자')
         return new StockQuote(quote.name(), price, PercentChange.ofNullable(quote.changePercent()),
                 StockQuote.Money.KRW, StockQuote.Market.DOMESTIC, StockSource.KIS,
@@ -107,8 +109,9 @@ final class KisDomesticQuotes {
         DomesticIndex.Quote quote = response.output();
 
         Price price = KisQuoteSupport.require(quote == null ? null : quote.price(), "국내 지수 " + target.name());
-        series.seedSeries("index:" + target.name(), response.bars());
-        Basis basis = support.basisOf(KisDailySeries.latestDateOf(response.bars()), SEOUL);
+        List<Bar> rows = KisDailySeries.rowsOf(response.bars(), "국내 지수 " + target.name());
+        series.seedSeries("index:" + target.name(), rows);
+        Basis basis = support.basisOf(KisDailySeries.latestDateOf(rows), SEOUL);
         // 응답의 hts_kor_isnm은 코스피가 '종합', 코스닥이 'KOSDAQ'이다(실측) — 설정 이름을 쓴다
         return new StockQuote(target.name(), price, PercentChange.ofNullable(quote.changePercent()),
                 StockQuote.Money.NONE, StockQuote.Market.DOMESTIC, StockSource.KIS,

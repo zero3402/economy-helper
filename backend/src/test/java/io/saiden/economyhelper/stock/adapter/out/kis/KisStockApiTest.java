@@ -13,6 +13,7 @@ import io.saiden.economyhelper.config.EconomyHelperProperties.KisIndex;
 import io.saiden.economyhelper.config.EconomyHelperProperties.UsSymbol;
 import io.saiden.economyhelper.infrastructure.kis.KisFixtures;
 import io.saiden.economyhelper.infrastructure.kis.KisHeaders;
+import io.saiden.economyhelper.infrastructure.kis.KisThrottle;
 import io.saiden.economyhelper.stock.application.port.out.StockClient;
 import io.saiden.economyhelper.stock.domain.StockQuote;
 import io.saiden.economyhelper.stock.domain.StockSource;
@@ -929,6 +930,64 @@ class KisStockApiTest extends WireMockTest {
         server.verify(1, getRequestedFor(urlPathEqualTo(US_STOCK_PATH)));
         server.verify(getRequestedFor(urlPathEqualTo(US_STOCK_PATH))
                 .withQueryParam("EXCD", WireMock.equalTo("NYS")));
+    }
+
+    @Test
+    @DisplayName("장 밖이고 거래소를 알면 일봉만 묻는다 — 쓰지 않을 현재가에 1초를 쓰지 않는다")
+    void asksOnlyTheBarsAfterHoursWhenTheExchangeIsKnown() {
+        exchanges.remember("AAPL", "NAS");
+        stub(US_STOCK_SERIES_PATH, usSeriesBody("20260821", "20260820"));
+
+        StockQuote quote = apiAt(Instant.parse("2026-08-22T11:00:00Z")).quote(APPLE);
+
+        assertThat(quote.realtime()).isFalse();
+        assertThat(quote.name()).isEqualTo("애플");
+        assertThat(quote.price().value()).isEqualByComparingTo("306.19");
+        assertThat(quote.changePercent().percent()).isEqualByComparingTo("2.06");
+        assertThat(quote.at()).isEqualTo(KisHeaders.startOfDay(LocalDate.of(2026, 8, 21)));
+        server.verify(0, getRequestedFor(urlPathEqualTo(US_STOCK_PATH)));
+        server.verify(1, getRequestedFor(urlPathEqualTo(US_STOCK_SERIES_PATH)));
+    }
+
+    @Test
+    @DisplayName("기억한 거래소의 일봉이 묵었으면 현재가부터 다시 찾는다 — 상장을 옮긴 종목의 옛 종가를 내지 않는다")
+    void searchesAgainWhenTheRememberedExchangeHasOnlyOldBars() {
+        exchanges.remember("AAPL", "NYS");
+        for (String exchange : new String[] {"NYS", "NAS"}) {
+            boolean moved = exchange.equals("NYS");
+            server.stubFor(get(urlPathEqualTo(US_STOCK_SERIES_PATH)).withQueryParam("EXCD", WireMock.equalTo(exchange))
+                    .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                            .withBody(moved ? usSeriesBody("20260814", "20260813") : usSeriesBody("20260821", "20260820"))));
+            server.stubFor(get(urlPathEqualTo(US_STOCK_PATH)).withQueryParam("EXCD", WireMock.equalTo(exchange))
+                    .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                            .withBody("{\"rt_cd\":\"0\",\"output\":{\"last\":\"%s\",\"base\":\"%s\"}}"
+                                    .formatted(moved ? "" : "306.19", moved ? "" : "300.00"))));
+        }
+
+        StockQuote quote = apiAt(Instant.parse("2026-08-22T11:00:00Z")).quote(APPLE);
+
+        assertThat(quote.at()).isEqualTo(KisHeaders.startOfDay(LocalDate.of(2026, 8, 21)));
+        assertThat(exchanges.remembered).containsEntry("AAPL", "NAS");
+    }
+
+    @Test
+    @DisplayName("우리 간격 문이 막혔으면 다음 거래소를 묻지 않는다 — 대기 한도(20초)를 세 번 채운 뒤에야 FMP로 갔다")
+    void stopsAtOnceWhenOurOwnGateIsCongested() {
+        java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+        KisThrottle jammed = new KisThrottle(TestProperties.builder()
+                .kisPacing(java.time.Duration.ZERO, java.time.Duration.ZERO).build()) {
+            @Override
+            public void pace() {
+                asked.incrementAndGet();
+                throw new KisThrottle.Congested("밀렸다");
+            }
+        };
+        KisStockApi congested = new KisStockApi(KisFixtures.call(server.baseUrl(), tokens, jammed),
+                Clock.fixed(US_MID_SESSION, ZoneOffset.UTC), TestProperties.builder()
+                        .indices(List.of(KOSPI)).kisUsIndices(List.of(NASDAQ_KIS)).build(), exchanges, null);
+
+        assertThatThrownBy(() -> congested.quote(APPLE)).isInstanceOf(KisThrottle.Congested.class);
+        assertThat(asked).hasValue(1);
     }
 
     @Test

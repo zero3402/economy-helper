@@ -4,6 +4,7 @@ import io.saiden.economyhelper.config.EconomyHelperProperties.UsSymbol;
 import io.saiden.economyhelper.infrastructure.kis.KisCall;
 import io.saiden.economyhelper.infrastructure.kis.KisChartPrice;
 import io.saiden.economyhelper.infrastructure.kis.KisHeaders;
+import io.saiden.economyhelper.infrastructure.kis.KisThrottle;
 import io.saiden.economyhelper.shared.domain.Calendars;
 import io.saiden.economyhelper.shared.domain.DailyBar;
 import io.saiden.economyhelper.shared.domain.PercentChange;
@@ -61,6 +62,12 @@ final class KisUsQuotes {
     private static final String NASDAQ = "NAS";
     private static final String NYSE = "NYS";
     private static final String AMEX = "AMS";
+
+    /**
+     * 기억한 거래소의 마지막 종가가 이보다 묵었으면 믿지 않는다 — 상장을 옮긴 종목은 옛 거래소에 옛 일봉이 남을 수 있다.
+     * 가장 긴 연휴(목요일 종가 → 화요일 개장 전)가 닷새다.
+     */
+    private static final int STALE_DAYS = 5;
 
     /** 시장 구분 {@code N} — 해외지수. */
     private static final String OVERSEAS_INDEX = "N";
@@ -194,6 +201,30 @@ final class KisUsQuotes {
      * {@link KisExchangeCache}가 30일 기억하므로 <b>반복 검색 비용은 0</b>이다.
      */
     private StockQuote usStock(UsSymbol symbol) {
+        return knownClose(symbol).orElseGet(() -> searched(symbol));
+    }
+
+    /**
+     * 정규장 밖이고 거래소를 이미 알 때의 지름길 — 어차피 쓰지 않을 {@code last}를 묻지 않고 일봉만 받는다.
+     *
+     * @return 거래소를 모르거나, 정규장이거나, 마지막 종가가 묵었으면({@link #STALE_DAYS}) 빈 값 — 현재가부터 찾는다
+     */
+    private Optional<StockQuote> knownClose(UsSymbol symbol) {
+        Instant now = clock.instant();
+        String exchange = UsSession.isOpen(now) ? null : exchanges.of(symbol.symbol());
+        if (exchange == null) {
+            return Optional.empty();
+        }
+        List<DailyBar> settled = settled(usStockBarsAt(exchange, symbol.symbol(), "미국 종목 일봉 " + symbol.symbol(), now), now);
+        LocalDate oldest = LocalDate.ofInstant(now, Calendars.NEW_YORK).minusDays(STALE_DAYS);
+        if (settled.isEmpty() || settled.getLast().date().isBefore(oldest)) {
+            return Optional.empty();
+        }
+        series.seedBars("us:" + symbol.symbol(), settled);
+        return Optional.of(closed(symbol, settled));
+    }
+
+    private StockQuote searched(UsSymbol symbol) {
         return overExchanges(symbol.symbol(), "미국 종목 " + symbol.symbol(),
                 "응답에 현재가가 없습니다",
                 (exchange, what) -> kis.get(UsStock.class, US_STOCK_TR, what,
@@ -255,7 +286,7 @@ final class KisUsQuotes {
         if (session && endsToday(charted, now)) {
             return live;
         }
-        List<DailyBar> settled = charted.stream().filter(bar -> UsSession.settled(bar.date(), now)).toList();
+        List<DailyBar> settled = settled(charted, now);
         if (settled.isEmpty()) {
             if (session) {
                 return live;
@@ -263,12 +294,21 @@ final class KisUsQuotes {
             // KIS가 이 종목의 끝난 거래일을 하나도 모른다 — 장애가 아니라 「모름」이라 브레이커에 세지 않는다
             throw new KisStockApi.Unsupported("KIS 미국 종목 " + symbol.symbol() + " 정규장이 끝난 일봉이 없어 종가를 확인하지 못합니다");
         }
+        return closed(symbol, settled);
+    }
+
+    /** 정규장이 끝난 날의 봉만. */
+    private static List<DailyBar> settled(List<DailyBar> bars, Instant now) {
+        return bars.stream().filter(bar -> UsSession.settled(bar.date(), now)).toList();
+    }
+
+    /** 마지막 종가와 그 전 종가로 낸 (종가) 시세. */
+    private static StockQuote closed(UsSymbol symbol, List<DailyBar> settled) {
         DailyBar close = settled.getLast();
         PercentChange change = settled.size() < 2 ? null
                 : PercentChange.between(close.close(), settled.get(settled.size() - 2).close()).orElse(null);
-        Basis closed = new Basis(KisHeaders.startOfDay(close.date()), false);
         return usStock(symbol, KisQuoteSupport.require(close.close(), "미국 종목 " + symbol.symbol() + " 종가"),
-                change, closed);
+                change, new Basis(KisHeaders.startOfDay(close.date()), false));
     }
 
     /** 이 일봉이 뉴욕 오늘 봉으로 끝나는가 — 정규장 시각에 오늘 봉이 없으면 장이 안 열린 날이다. */
@@ -322,6 +362,9 @@ final class KisUsQuotes {
             T response;
             try {
                 response = call.apply(exchange, what);
+            } catch (KisThrottle.Congested ours) {
+                // 우리 문이 막힌 것이라 거래소를 바꿔도 같다 — 대기 한도를 거래소마다 다시 채우지 않고 다음 출처로 넘긴다
+                throw ours;
             } catch (RuntimeException e) {
                 log.warn("[stock] {} — {} 조회 실패, 다음 거래소로 넘어갑니다: {}",
                         what, exchange, FailureReason.of(e));
