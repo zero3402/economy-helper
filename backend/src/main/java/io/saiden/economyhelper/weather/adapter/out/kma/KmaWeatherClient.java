@@ -112,11 +112,9 @@ public class KmaWeatherClient implements WeatherClient {
             throw new IllegalStateException("기상청 격자 밖입니다: " + place.name());
         }
         List<Weather.Daily> days = new ArrayList<>();
-        for (KmaVillageApi.VillageDay day : village.days(grid, period.from())) {
+        for (Weather.Daily day : village.days(grid, period.from())) {
             if (inside(day.date(), period)) {
-                days.add(Weather.Daily
-                        .withChance(day.date(), day.sky(), day.low(), day.high(), null)
-                        .withHalves(day.halves()));
+                days.add(day);
             }
         }
         requireEveryDay(period, days);

@@ -5,9 +5,7 @@ import io.saiden.economyhelper.config.EconomyHelperProperties.Kma;
 import io.saiden.economyhelper.config.EconomyHelperProperties;
 import io.saiden.economyhelper.shared.domain.Calendars;
 import io.saiden.economyhelper.shared.support.FailureReason;
-import io.saiden.economyhelper.weather.domain.HalfDay;
-import io.saiden.economyhelper.weather.domain.SkyCondition;
-import java.math.BigDecimal;
+import io.saiden.economyhelper.weather.domain.Weather;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -84,7 +82,7 @@ class KmaVillageApi {
      * @param from 요청 범위의 시작일. <b>오늘을 안 묻는 조회에는 일 극값 보충을 안 부른다</b>
      * @throws IllegalStateException 조회 실패나 정상이 아닌 응답
      */
-    List<VillageDay> days(KmaGrid grid, LocalDate from) {
+    List<Weather.Daily> days(KmaGrid grid, LocalDate from) {
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), Calendars.SEOUL);
         LocalDate today = now.toLocalDate();
         // 발표마다 축을 한 번만 세운다 — 이른 발표가 필요한지 묻는 것과 접는 것이 같이 쓴다
@@ -186,11 +184,6 @@ class KmaVillageApi {
         }
         // 02시 발표 전이다 — 어제 23시 판이 가장 최근이다
         return usable.toLocalDate().minusDays(1).atTime(BASE_HOURS[BASE_HOURS.length - 1], 0);
-    }
-
-    /** 하루치 — {@code Weather.Daily}로 옮기기 직전의 모양. */
-    record VillageDay(LocalDate date, SkyCondition sky, BigDecimal low, BigDecimal high,
-                      List<HalfDay> halves) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

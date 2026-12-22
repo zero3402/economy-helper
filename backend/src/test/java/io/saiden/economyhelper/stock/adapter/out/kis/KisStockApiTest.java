@@ -957,7 +957,7 @@ class KisStockApiTest extends WireMockTest {
             boolean moved = exchange.equals("NYS");
             server.stubFor(get(urlPathEqualTo(US_STOCK_SERIES_PATH)).withQueryParam("EXCD", WireMock.equalTo(exchange))
                     .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
-                            .withBody(moved ? usSeriesBody("20260814", "20260813") : usSeriesBody("20260821", "20260820"))));
+                            .withBody(moved ? usSeriesBody("20260820", "20260819") : usSeriesBody("20260821", "20260820"))));
             server.stubFor(get(urlPathEqualTo(US_STOCK_PATH)).withQueryParam("EXCD", WireMock.equalTo(exchange))
                     .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
                             .withBody("{\"rt_cd\":\"0\",\"output\":{\"last\":\"%s\",\"base\":\"%s\"}}"

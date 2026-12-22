@@ -69,7 +69,7 @@ class StockServiceTest {
 
         // 목록을 일부러 거꾸로 넘긴다 — 순서는 주입 순서가 아니라 서비스가 정한다
         StockQuote quote = service(List.of(dataGo, kis), List.of(), noResolver())
-                .quote("005930").orElseThrow();
+                .answer("005930").map(Answer::quote).orElseThrow();
 
         assertThat(quote.source()).isEqualTo(StockSource.KIS);
         assertThat(quote.realtime()).isTrue();
@@ -83,7 +83,7 @@ class StockServiceTest {
         FakeDomestic dataGo = domestic(StockSource.DATA_GO, Map.of("005930", krStock("삼성전자", "274500", StockSource.DATA_GO)));
 
         StockQuote quote = service(List.of(kis, dataGo), List.of(), noResolver())
-                .quote("005930").orElseThrow();
+                .answer("005930").map(Answer::quote).orElseThrow();
 
         assertThat(quote.source()).isEqualTo(StockSource.DATA_GO);
         assertThat(quote.realtime())
@@ -100,7 +100,7 @@ class StockServiceTest {
 
         StockQuote quote = service(List.of(), List.of(fmp, kis),
                 resolver(new ResolvedStock("US", "STOCK", "AAPL", "애플")))
-                .quote("애플").orElseThrow();
+                .answer("애플").map(Answer::quote).orElseThrow();
 
         assertThat(kis.asked).as("1순위를 먼저 부른다").containsExactly("AAPL");
         assertThat(quote.source()).isEqualTo(StockSource.FMP);
@@ -210,7 +210,7 @@ class StockServiceTest {
 
         // 군더더기가 붙은 형태도 같은 길로 간다 — QueryNormalizer가 '주가'를 떼어 준다
         for (String query : List.of("005930", "005930 주가", " 005930 ")) {
-            assertThat(service.quote(query)).as("입력 '%s'", query)
+            assertThat(service.answer(query).map(Answer::quote)).as("입력 '%s'", query)
                     .get().extracting(StockQuote::name).isEqualTo("삼성전자");
         }
     }
@@ -222,7 +222,7 @@ class StockServiceTest {
         StockService service = service(List.of(domestic(StockSource.KIS, Map.of())),
                 List.of(), explodingResolver(), names);
 
-        assertThat(service.quote("999999")).isEmpty();
+        assertThat(service.answer("999999").map(Answer::quote)).isEmpty();
         assertThat(names.asked).isEmpty();
     }
 
@@ -235,7 +235,7 @@ class StockServiceTest {
         StockService service = service(List.of(kis), List.of(),
                 resolver(new ResolvedStock("KR", "STOCK", "005930", "삼성전자")), names);
 
-        assertThat(service.quote("삼전").orElseThrow().name()).isEqualTo("삼성전자");
+        assertThat(service.answer("삼전").map(Answer::quote).orElseThrow().name()).isEqualTo("삼성전자");
         assertThat(kis.asked).containsExactly("005930");
         assertThat(names.asked).as("코드가 걸리면 이름 검색은 하지 않는다").isEmpty();
     }
@@ -249,7 +249,7 @@ class StockServiceTest {
         StockService service = service(List.of(kis), List.of(),
                 resolver(new ResolvedStock("KR", "STOCK", "999999", "삼성전자")), names);
 
-        assertThat(service.quote("삼전").orElseThrow().name()).isEqualTo("삼성전자");
+        assertThat(service.answer("삼전").map(Answer::quote).orElseThrow().name()).isEqualTo("삼성전자");
         assertThat(kis.asked).as("지어낸 코드로 한 번은 조회해 본다").containsExactly("999999");
         assertThat(names.asked).as("비었으므로 이름으로 되돌아간다").contains("삼성전자");
     }
@@ -260,7 +260,7 @@ class StockServiceTest {
         RecordingNames names = new RecordingNames(Map.of("삼성전자", krStock("삼성전자", "268500", StockSource.DATA_GO)));
         StockService service = service(List.of(), List.of(), noResolver(), names);
 
-        assertThat(service.quote("삼성전자").orElseThrow().name()).isEqualTo("삼성전자");
+        assertThat(service.answer("삼성전자").map(Answer::quote).orElseThrow().name()).isEqualTo("삼성전자");
         assertThat(names.asked).contains("삼성전자");
     }
 
@@ -269,9 +269,9 @@ class StockServiceTest {
     void returnsEmptyWhenNothingMatches() {
         StockService service = service(List.of(), List.of(), noResolver());
 
-        assertThat(service.quote("없는종목zzz")).isEmpty();
-        assertThat(service.quote("")).isEmpty();
-        assertThat(service.quote(null)).isEmpty();
+        assertThat(service.answer("없는종목zzz").map(Answer::quote)).isEmpty();
+        assertThat(service.answer("").map(Answer::quote)).isEmpty();
+        assertThat(service.answer(null).map(Answer::quote)).isEmpty();
     }
 
     @Test
@@ -285,7 +285,7 @@ class StockServiceTest {
         StockService service = service(List.of(kis), List.of(),
                 resolver(new ResolvedStock("KR", "INDEX", null, "코스피")), names);
 
-        StockQuote match = service.quote("코스피").orElseThrow();
+        StockQuote match = service.answer("코스피").map(Answer::quote).orElseThrow();
 
         assertThat(match.name()).isEqualTo("코스피");
         assertThat(match.currency())
@@ -304,7 +304,7 @@ class StockServiceTest {
         StockService service = service(List.of(domestic(StockSource.KIS, Map.of())), List.of(),
                 resolver(new ResolvedStock("KR", "INDEX", null, "없는지수")), names);
 
-        assertThat(service.quote("없는지수")).isEmpty();
+        assertThat(service.answer("없는지수").map(Answer::quote)).isEmpty();
         assertThat(names.asked).isEmpty();
     }
 
@@ -318,7 +318,7 @@ class StockServiceTest {
         StockService service = service(List.of(kis), List.of(fmp),
                 resolver(new ResolvedStock("US", "STOCK", "AAPL", "애플")), names);
 
-        assertThat(service.quote("애플").orElseThrow().name()).isEqualTo("애플");
+        assertThat(service.answer("애플").map(Answer::quote).orElseThrow().name()).isEqualTo("애플");
         assertThat(kis.asked).isEmpty();
         assertThat(names.asked).isEmpty();
     }
@@ -330,7 +330,7 @@ class StockServiceTest {
         StockService service = service(List.of(), List.of(fmp),
                 resolver(new ResolvedStock("US", "STOCK", null, "무언가")));
 
-        assertThat(service.quote("무언가")).isEmpty();
+        assertThat(service.answer("무언가").map(Answer::quote)).isEmpty();
         assertThat(fmp.asked).as("물어볼 심볼이 없는데 호출을 태울 이유가 없다").isEmpty();
     }
 
@@ -343,7 +343,7 @@ class StockServiceTest {
 
         StockService service = service(List.of(), List.of(kis), noResolver(), names);
 
-        assertThat(service.quote("schd").orElseThrow().name()).isEqualTo("SCHD");
+        assertThat(service.answer("schd").map(Answer::quote).orElseThrow().name()).isEqualTo("SCHD");
         assertThat(kis.askedSymbols)
                 .as("소문자로 쳐도 대문자로 올려 묻는다 — QueryNormalizer가 소문자로 내린다")
                 .containsExactly(new UsSymbol("SCHD", "SCHD"));
@@ -361,7 +361,7 @@ class StockServiceTest {
         StockService service = service(List.of(), List.of(kis), noResolver(),
                 new RecordingNames(Map.of()));
 
-        assertThat(service.quote("JEPI 주가").orElseThrow().name()).isEqualTo("JEPI");
+        assertThat(service.answer("JEPI 주가").map(Answer::quote).orElseThrow().name()).isEqualTo("JEPI");
         assertThat(kis.askedSymbols).containsExactly(new UsSymbol("JEPI", "JEPI"));
     }
 
@@ -373,7 +373,7 @@ class StockServiceTest {
         StockService service = service(List.of(), List.of(kis), noResolver(),
                 new RecordingNames(Map.of()));
 
-        assertThat(service.quote("brk.b 주가").orElseThrow().name()).isEqualTo("BRK.B");
+        assertThat(service.answer("brk.b 주가").map(Answer::quote).orElseThrow().name()).isEqualTo("BRK.B");
         assertThat(kis.askedSymbols).containsExactly(new UsSymbol("BRK.B", "BRK.B"));
     }
 
@@ -391,7 +391,7 @@ class StockServiceTest {
         StockService service = service(List.of(), List.of(kis),
                 resolver(new ResolvedStock("US", "STOCK", "BRK-B", "버크셔")), new RecordingNames(Map.of()));
 
-        assertThat(service.quote("brk.b")).isEmpty();
+        assertThat(service.answer("brk.b").map(Answer::quote)).isEmpty();
         assertThat(kis.askedSymbols).hasSize(1);
     }
 
@@ -405,7 +405,7 @@ class StockServiceTest {
         StockService service = service(List.of(), List.of(kis),
                 resolver(new ResolvedStock("US", "STOCK", "JEPI", "제피")));
 
-        assertThat(service.quote("JEPI")).isEmpty();
+        assertThat(service.answer("JEPI").map(Answer::quote)).isEmpty();
         assertThat(kis.askedSymbols).as("한 번만 물어야 한다").hasSize(1);
     }
 
@@ -415,7 +415,7 @@ class StockServiceTest {
         FakeUs kis = us(StockSource.KIS, Map.of("JEPI", usQuote("무엇이든", StockSource.KIS)));
 
         service(List.of(), List.of(kis), resolver(new ResolvedStock("US", "STOCK", "JEPI",
-                "JPMorgan Equity Premium Income ETF"))).quote("JEPI");
+                "JPMorgan Equity Premium Income ETF"))).answer("JEPI").map(Answer::quote);
 
         assertThat(kis.askedSymbols).containsExactly(new UsSymbol("JEPI", "JEPI"));
     }
@@ -426,7 +426,7 @@ class StockServiceTest {
         FakeUs kis = us(StockSource.KIS, Map.of("AAPL", usQuote("애플", StockSource.KIS)));
 
         service(List.of(), List.of(kis),
-                resolver(new ResolvedStock("US", "STOCK", "AAPL", "애플"))).quote("애플");
+                resolver(new ResolvedStock("US", "STOCK", "AAPL", "애플"))).answer("애플").map(Answer::quote);
 
         assertThat(kis.askedSymbols).containsExactly(new UsSymbol("AAPL", "애플"));
     }
@@ -439,7 +439,7 @@ class StockServiceTest {
         StockService service = service(List.of(), List.of(kis),
                 resolver(new ResolvedStock("US", "STOCK", null, "제이이피아이")));
 
-        assertThat(service.quote("JEPI").orElseThrow().name()).isEqualTo("JEPI");
+        assertThat(service.answer("JEPI").map(Answer::quote).orElseThrow().name()).isEqualTo("JEPI");
         assertThat(kis.askedSymbols).containsExactly(new UsSymbol("JEPI", "JEPI"));
     }
 
@@ -448,7 +448,7 @@ class StockServiceTest {
     void carriesTheKoreanNameIntoTheUsLookup() {
         FakeUs fmp = us(StockSource.FMP, Map.of("AAPL", usQuote("애플", StockSource.FMP)));
         service(List.of(), List.of(fmp), resolver(new ResolvedStock("US", "STOCK", "AAPL", "애플")))
-                .quote("애플");
+                .answer("애플").map(Answer::quote);
 
         assertThat(fmp.askedSymbols).containsExactly(new UsSymbol("AAPL", "애플"));
     }
@@ -502,7 +502,7 @@ class StockServiceTest {
         StockService service = service(List.of(kis), List.of(),
                 resolver(new ResolvedStock("KR", "INDEX", "0001", null)));
 
-        assertThat(service.quote("지수")).isEmpty();
+        assertThat(service.answer("지수").map(Answer::quote)).isEmpty();
         assertThat(kis.askedIndex).as("열쇠가 없으면 부르지 않는다").isEmpty();
     }
 
@@ -594,7 +594,7 @@ class StockServiceTest {
                 resolver(new ResolvedStock("KR", "STOCK", "379810", "TIME 미국나스닥100액티브")),
                 new RecordingNames(Map.of()), listings(TIME_NASDAQ, KODEX_NASDAQ));
 
-        assertThat(service.quote("타임나스닥100").orElseThrow().name()).isEqualTo("TIME 미국나스닥100액티브");
+        assertThat(service.answer("타임나스닥100").map(Answer::quote).orElseThrow().name()).isEqualTo("TIME 미국나스닥100액티브");
         assertThat(kis.asked).as("지어낸 코드로는 조회하지 않는다 — KODEX가 답으로 나갈 뻔한 자리다")
                 .containsExactly("426030");
     }
@@ -607,7 +607,7 @@ class StockServiceTest {
         StockService service = service(List.of(kis), List.of(),
                 resolver(new ResolvedStock("KR", "STOCK", "035420", "네이버")), names, listings(NAVER, SAMSUNG));
 
-        assertThat(service.quote("네이버").orElseThrow().name()).isEqualTo("NAVER");
+        assertThat(service.answer("네이버").map(Answer::quote).orElseThrow().name()).isEqualTo("NAVER");
         assertThat(names.asked)
                 .as("코드가 일반 종목이면 이름은 딱 맞는 상장만 본다 — 공공데이터포털 부분일치는 형제 회사를 집는다")
                 .isEmpty();
@@ -624,7 +624,7 @@ class StockServiceTest {
         StockService service = service(List.of(domestic(StockSource.KIS, Map.of())), List.of(),
                 resolver(new ResolvedStock("KR", "STOCK", null, "삼성전자")), names, dead);
 
-        assertThat(service.quote("삼성전자").orElseThrow().source()).isEqualTo(StockSource.DATA_GO);
+        assertThat(service.answer("삼성전자").map(Answer::quote).orElseThrow().source()).isEqualTo(StockSource.DATA_GO);
     }
 
     @Test
@@ -634,7 +634,7 @@ class StockServiceTest {
         RecordingNames names = new RecordingNames(Map.of("삼성전자", krStock("삼성전자", "274500", StockSource.DATA_GO)));
         StockService service = service(List.of(kis), List.of(), noResolver(), names, listings(SAMSUNG));
 
-        StockQuote quote = service.quote("삼성전자 etf").orElseThrow();
+        StockQuote quote = service.answer("삼성전자 etf").map(Answer::quote).orElseThrow();
 
         assertThat(quote.source()).as("군더더기 etf를 뗀 형태가 색인에 걸린다").isEqualTo(StockSource.KIS);
         assertThat(names.asked).isEmpty();
@@ -648,7 +648,7 @@ class StockServiceTest {
         StockService service = service(List.of(kis), List.of(), explodingResolver());
 
         for (String query : List.of("0019K0", "0019k0", "0019K0 주가")) {
-            assertThat(service.quote(query)).as("입력 '%s'", query).isPresent();
+            assertThat(service.answer(query).map(Answer::quote)).as("입력 '%s'", query).isPresent();
         }
         assertThat(kis.asked).as("소문자로 정규화됐어도 KIS에는 대문자로 간다").containsOnly("0019K0");
     }
@@ -667,7 +667,7 @@ class StockServiceTest {
         StockService service = service(List.of(kis), List.of(), noResolver(), new RecordingNames(Map.of()),
                 listings(TIGER_200));
 
-        assertThat(service.quote("2")).isEmpty();
+        assertThat(service.answer("2").map(Answer::quote)).isEmpty();
         assertThat(kis.asked).isEmpty();
     }
 
@@ -681,7 +681,7 @@ class StockServiceTest {
         StockService service = service(List.of(kis), List.of(), noResolver(), new RecordingNames(Map.of()),
                 listings(KODEX_KOSPI));
 
-        assertThat(service.quote("코스피").orElseThrow().name()).isEqualTo("코스피");
+        assertThat(service.answer("코스피").map(Answer::quote).orElseThrow().name()).isEqualTo("코스피");
         assertThat(kis.asked).as("ETF 시세는 묻지 않는다").isEmpty();
     }
 
@@ -695,7 +695,7 @@ class StockServiceTest {
                 resolver(new ResolvedStock("KR", "STOCK", "005490", "포스코")), new RecordingNames(Map.of()),
                 listings(POSCO_HOLDINGS, POSCO_FUTURE));
 
-        assertThat(service.quote("포스코").orElseThrow().name()).isEqualTo("POSCO홀딩스");
+        assertThat(service.answer("포스코").map(Answer::quote).orElseThrow().name()).isEqualTo("POSCO홀딩스");
     }
 
     @Test
@@ -706,7 +706,7 @@ class StockServiceTest {
                 resolver(new ResolvedStock("KR", "INDEX", null, "KODEX 코스피")), new RecordingNames(Map.of()),
                 listings(KODEX_KOSPI));
 
-        assertThat(service.quote("코덱스 코스피").orElseThrow().name()).isEqualTo("KODEX 코스피");
+        assertThat(service.answer("코덱스 코스피").map(Answer::quote).orElseThrow().name()).isEqualTo("KODEX 코스피");
     }
 
     @Test
@@ -716,7 +716,7 @@ class StockServiceTest {
         StockService service = service(List.of(), List.of(kis),
                 resolver(new ResolvedStock("US", "STOCK", "AAPL", "애플")));
 
-        assertThat(service.quote("애플").orElseThrow().name()).isEqualTo("애플");
+        assertThat(service.answer("애플").map(Answer::quote).orElseThrow().name()).isEqualTo("애플");
     }
 
     @Test
@@ -726,7 +726,7 @@ class StockServiceTest {
         StockService service = service(List.of(), List.of(kis),
                 resolver(new ResolvedStock("US", "INDEX", "^GSPC", "S&P 500")));
 
-        assertThat(service.quote("s&p500").orElseThrow().name()).isEqualTo("S&P 500");
+        assertThat(service.answer("s&p500").map(Answer::quote).orElseThrow().name()).isEqualTo("S&P 500");
     }
 
     @Test
@@ -736,7 +736,7 @@ class StockServiceTest {
         StockService service = service(List.of(), List.of(kis),
                 resolver(new ResolvedStock("US", "INDEX", "^GSPC", "null")));
 
-        assertThat(service.quote("s&p500").orElseThrow().name()).isEqualTo("^GSPC");
+        assertThat(service.answer("s&p500").map(Answer::quote).orElseThrow().name()).isEqualTo("^GSPC");
     }
 
     @Test
@@ -745,7 +745,7 @@ class StockServiceTest {
         RecordingNames names = new RecordingNames(Map.of("하이닉스", krStock("SK하이닉스", "200000", StockSource.DATA_GO)));
         StockService service = service(List.of(), List.of(), noResolver(), names);
 
-        assertThat(service.quote("하이닉스 주가").orElseThrow().name()).isEqualTo("SK하이닉스");
+        assertThat(service.answer("하이닉스 주가").map(Answer::quote).orElseThrow().name()).isEqualTo("SK하이닉스");
         assertThat(names.asked).first().isEqualTo("하이닉스 주가");
     }
 
@@ -761,7 +761,7 @@ class StockServiceTest {
         };
         StockService service = service(List.of(kis), List.of(), broken, new RecordingNames(Map.of()), listings(SAMSUNG));
 
-        assertThat(service.quote("삼성전자").orElseThrow().name()).isEqualTo("삼성전자");
+        assertThat(service.answer("삼성전자").map(Answer::quote).orElseThrow().name()).isEqualTo("삼성전자");
     }
 
     // --- 해석기 장애 (실물 감사 2026-10-14 — Gemini 타임아웃·503 중) ---
@@ -805,7 +805,7 @@ class StockServiceTest {
         });
         StockService service = service(List.of(), List.of(), deadResolver(), names, deadIndex);
 
-        assertThat(service.quote("삼성전자").orElseThrow().name()).isEqualTo("삼성전자");
+        assertThat(service.answer("삼성전자").map(Answer::quote).orElseThrow().name()).isEqualTo("삼성전자");
     }
 
     // --- 스텁 ---

@@ -12,19 +12,18 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.saiden.economyhelper.config.EconomyHelperProperties.Feed;
-import io.saiden.economyhelper.config.EconomyHelperProperties.Weights;
 import io.saiden.economyhelper.config.EconomyHelperProperties;
 import io.saiden.economyhelper.news.application.port.out.ArticleFeed;
 import io.saiden.economyhelper.news.domain.Article;
 import io.saiden.economyhelper.news.domain.FeedType;
 import io.saiden.economyhelper.news.domain.NewsSource;
+import io.saiden.economyhelper.news.domain.RankingWeights;
 import io.saiden.economyhelper.testsupport.TestFixtures;
 import io.saiden.economyhelper.testsupport.TestProperties;
 import io.saiden.economyhelper.testsupport.TestRetries;
 import io.saiden.economyhelper.testsupport.WireMockTest;
 import java.io.IOException;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -39,28 +38,6 @@ import org.springframework.web.client.RestClient;
  */
 class FeedFetcherTest extends WireMockTest {
 
-    /** 픽스처를 뜬 날. 나이 컷오프가 픽스처를 통째로 버리지 않도록 여기에 맞춘다. */
-    private static final java.time.Clock CLOCK =
-            java.time.Clock.fixed(java.time.Instant.parse("2026-08-14T09:00:00Z"),
-                    java.time.ZoneOffset.UTC);
-    private static final Duration MAX_AGE = Duration.ofDays(3);
-
-    /** 2026-11-24에 붙인 매체(Guardian·DW·The Block·Decrypt) 픽스처를 뜬 날. */
-    private static final java.time.Clock NEW_OUTLETS_CLOCK =
-            java.time.Clock.fixed(java.time.Instant.parse("2026-11-24T08:00:00Z"),
-                    java.time.ZoneOffset.UTC);
-
-    /**
-     * 코인 매체 픽스처를 뜬 날 — 나중에 붙은 매체라 픽스처 날짜가 위 {@link #CLOCK}보다 늦다.
-     *
-     * <p>옛 픽스처의 날짜에 맞춰 다시 뜨는 대신 시계를 따로 둔다. 「외부 API는 실호출로
-     * 계약을 확정하고 그 응답을 줄여 스텁 본문으로 쓴다」가 이 저장소의 테스트 규칙이므로
-     * <b>실제로 받은 값의 날짜를 고쳐 쓰지 않는다.</b>
-     */
-    private static final java.time.Clock CRYPTO_CLOCK =
-            java.time.Clock.fixed(java.time.Instant.parse("2026-08-27T01:00:00Z"),
-                    java.time.ZoneOffset.UTC);
-
     @Test
     @DisplayName("정상 응답이면 파싱해서 돌려준다")
     void parsesSuccessfulResponse() throws IOException {
@@ -70,8 +47,7 @@ class FeedFetcherTest extends WireMockTest {
                 NewsSource.CNBC, feed("/cnbc", FeedType.RSS)))
                 .fetch(NewsSource.CNBC);
 
-        // 픽스처 30건 중 기준 시각(2026-08-14 09:00 UTC)에서 사흘 이내인 것만 남는다.
-        // 건수 자체는 RssFeedClientTest가 본다 — 여기서는 수집이 값을 돌려준다는 것만 본다
+        // 건수는 RssFeedClientTest가 본다 — 여기서는 수집이 값을 돌려준다는 것만 본다
         assertThat(articles).isNotEmpty();
     }
 
@@ -103,41 +79,6 @@ class FeedFetcherTest extends WireMockTest {
 
         assertThat(articles).extracting(Article::link)
                 .containsExactly("https://www.theguardian.com/business/a");
-    }
-
-    @Test
-    @DisplayName("오래된 기사는 뺀다 — 신선도 가중치는 랭킹 네 항 중 하나라 옛 기사를 못 막는다")
-    void dropsArticlesOlderThanTheCutoff() throws IOException {
-        // 피드에는 몇 해 묵은 에버그린 기사가 섞여 온다(옛 Yahoo 피드 실측: 2024~2025년 기사)
-        stubFeed("/guardian", 200, feedOf(
-                item("https://www.theguardian.com/business/new", "Thu, 14 Aug 2026 07:00:00 GMT"),
-                item("https://www.theguardian.com/business/old", "Mon, 12 Feb 2024 07:00:00 GMT")));
-
-        List<Article> articles = fetcher(Map.of(
-                NewsSource.GUARDIAN, feed("/guardian", FeedType.RSS)))
-                .fetch(NewsSource.GUARDIAN);
-
-        Instant cutoff = CLOCK.instant().minus(MAX_AGE);
-        assertThat(articles).extracting(Article::link)
-                .containsExactly("https://www.theguardian.com/business/new");
-        assertThat(articles).allSatisfy(article ->
-                assertThat(article.publishedAt()).isAfter(cutoff));
-    }
-
-    @Test
-    @DisplayName("컷오프가 전부 걸러내도 빈 리스트일 뿐 터지지 않는다 — 연휴에 브리핑이 죽으면 안 된다")
-    void survivesWhenEverythingIsTooOld() throws IOException {
-        // 픽스처 기준 시각에서 한 달을 흘려보낸 시계
-        FeedFetcher stale = new FeedFetcher(RestClient.builder(),
-                properties(Map.of(NewsSource.CNBC, feed("/cnbc", FeedType.RSS))),
-                CircuitBreakerRegistry.ofDefaults(),
-                TestRetries.registry(),
-                java.time.Clock.fixed(CLOCK.instant().plus(Duration.ofDays(30)),
-                        java.time.ZoneOffset.UTC),
-                List.of(new RssFeedClient(), new GoogleNewsFeedClient()));
-        stubFeed("/cnbc", 200, fixture("cnbc.xml"));
-
-        assertThat(stale.fetch(NewsSource.CNBC)).isEmpty();
     }
 
     @Test
@@ -212,8 +153,8 @@ class FeedFetcherTest extends WireMockTest {
     void parsesCoinDeskFeed() {
         stubFeed("/coindesk", 200, fixture("coindesk.xml"));
 
-        List<Article> articles = fetcherAt(Map.of(
-                NewsSource.COINDESK, feed("/coindesk", FeedType.RSS)), CRYPTO_CLOCK)
+        List<Article> articles = fetcher(Map.of(
+                NewsSource.COINDESK, feed("/coindesk", FeedType.RSS)))
                 .fetch(NewsSource.COINDESK);
 
         assertThat(articles).hasSize(4);
@@ -229,9 +170,9 @@ class FeedFetcherTest extends WireMockTest {
     void fetchesTheBlockAndDecryptFeeds() {
         stubFeed("/theblock", 200, fixture("theblock.xml"));
         stubFeed("/decrypt", 200, fixture("decrypt.xml"));
-        FeedFetcher fetcher = fetcherAt(Map.of(
+        FeedFetcher fetcher = fetcher(Map.of(
                 NewsSource.THE_BLOCK, feed("/theblock", FeedType.RSS),
-                NewsSource.DECRYPT, feed("/decrypt", FeedType.RSS)), NEW_OUTLETS_CLOCK);
+                NewsSource.DECRYPT, feed("/decrypt", FeedType.RSS)));
 
         assertThat(fetcher.fetch(NewsSource.THE_BLOCK)).isNotEmpty()
                 .allSatisfy(article -> assertThat(article.link()).contains("theblock.co"));
@@ -269,29 +210,17 @@ class FeedFetcherTest extends WireMockTest {
         // 수집은 digest·캐시TTL·날씨·market 설정을 쓰지 않는다 — 안 채우는 것이 그 사실의 표현이다
         return TestProperties.builder()
                 .feeds(copy)
-                .weights(new Weights(0.35, 0.25, 0.25, 0.15))
+                .weights(new RankingWeights(0.35, 0.25, 0.25, 0.15))
                 .recencyHalfLife(Duration.ofHours(6))
-                .maxAge(MAX_AGE)
                 .build();  // market 설정(KIS 지수 표)도 마찬가지
     }
 
     private FeedFetcher fetcher(Map<NewsSource, Feed> feeds, CircuitBreakerRegistry registry) {
-        return fetcher(feeds, registry, CLOCK);
-    }
-
-    /** 픽스처를 뜬 날이 다른 매체용 — 시계만 갈아 끼운다. */
-    private FeedFetcher fetcherAt(Map<NewsSource, Feed> feeds, java.time.Clock clock) {
-        return fetcher(feeds, CircuitBreakerRegistry.ofDefaults(), clock);
-    }
-
-    private FeedFetcher fetcher(Map<NewsSource, Feed> feeds, CircuitBreakerRegistry registry,
-                                java.time.Clock clock) {
         return new FeedFetcher(
                 RestClient.builder(),
                 properties(feeds),
                 registry,
                 TestRetries.registry(),
-                clock,
                 List.of(new RssFeedClient(), new GoogleNewsFeedClient()));
     }
 

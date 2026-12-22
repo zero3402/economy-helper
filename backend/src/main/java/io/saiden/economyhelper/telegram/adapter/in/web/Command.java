@@ -1,7 +1,6 @@
 package io.saiden.economyhelper.telegram.adapter.in.web;
 
 import io.saiden.economyhelper.telegram.presentation.HelpFormatter;
-import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -117,7 +116,7 @@ public enum Command {
     }
 
     /**
-     * 줄임말. 없으면 {@code null}이다 — <b>다만 지금은 여섯이 다 들고 있다.</b>
+     * 줄임말({@code /c}).
      *
      * <p>화면에 적기 위해 공개한다 — 도움말이 이것을 읽어 「또는 /c」를 붙인다.
      * 사용자가 모르는 줄임말은 없는 것과 같다.
@@ -127,15 +126,14 @@ public enum Command {
     }
 
     /**
-     * 토큰으로 명령을 찾는다 — <b>정식 이름과 줄임말을 함께 본다.</b>
+     * 소문자로 맞춘 토큰으로 명령을 찾는다 — <b>정식 이름과 줄임말을 함께 본다.</b>
      *
      * <p>{@code CommandParser}가 이 메서드만 부르므로, 줄임말이 여기서 걸리면 인자 자르기·
      * {@code @botname} 떼기·대소문자 같은 나머지 규칙이 그대로 적용된다.
      */
     static Optional<Command> of(String token) {
-        String normalized = token.toLowerCase(Locale.ROOT);
         for (Command command : values()) {
-            if (command.token.equals(normalized) || normalized.equals(command.shortToken)) {
+            if (command.token.equals(token) || command.shortToken.equals(token)) {
                 return Optional.of(command);
             }
         }

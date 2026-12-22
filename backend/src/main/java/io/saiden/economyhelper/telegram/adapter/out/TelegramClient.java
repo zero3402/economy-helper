@@ -465,7 +465,7 @@ public class TelegramClient {
                     .body(responseType);
         } catch (RestClientException e) {
             // ⚠️ 메시지에 URL이 들어 있고 거기 봇 토큰이 있다(DefaultRestClient의 ResourceAccessException) —
-            //    로그로 새지 않게 지운 사본으로 바꾼다(KmaRequest.keyless·KeximFxClient와 같은 규칙). 분류는 원본의 사슬로 한다
+            //    로그로 새지 않게 지운 사본으로 바꾼다(KeylessCause와 같은 규칙). 분류는 원본의 사슬로 한다
             String reason = withoutToken(e.getMessage());
             RestClientException cause = tokenless(e);
             if (failedBeforeSending(e)) {

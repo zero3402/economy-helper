@@ -2,6 +2,7 @@ package io.saiden.economyhelper.config;
 
 import io.saiden.economyhelper.news.domain.FeedType;
 import io.saiden.economyhelper.news.domain.NewsSource;
+import io.saiden.economyhelper.news.domain.RankingWeights;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -158,12 +159,8 @@ public record EconomyHelperProperties(
     /** {@code type}이 어느 파서를 쓸지 정한다 — AP만 GOOGLE_NEWS다. */
     public record Feed(String url, FeedType type) {}
 
-    /**
-     * @param maxAge 이보다 오래된 기사는 수집 단계에서 버린다. 신선도 가중치는 랭킹 네 항 중
-     *               하나일 뿐이라 피드 앞자리에 놓인 옛 기사를 못 막는다
-     */
-    public record Ranking(Weights weights, Duration recencyHalfLife,
-                          @DefaultValue("3d") Duration maxAge, HackerNews hackerNews) {}
+    /** 가중치는 {@link RankingWeights}를 그대로 바인딩한다. */
+    public record Ranking(RankingWeights weights, Duration recencyHalfLife, HackerNews hackerNews) {}
 
     /**
      * Hacker News — 매체가 조회수·댓글을 공개하지 않아 무료로 얻을 수 있는 유일한 실측 반응이다.
@@ -172,9 +169,6 @@ public record EconomyHelperProperties(
      */
     public record HackerNews(String baseUrl, @DefaultValue("7d") Duration window,
                              @DefaultValue("100") int hitsPerPage) {}
-
-    /** 합이 1일 필요는 없다. {@code PopularityScorer}가 합으로 나눠 정규화한다. */
-    public record Weights(double feedRank, double recency, double keywordMatch, double buzz) {}
 
     /**
      * @param sentHistoryTtl  발송 완료 표시를 남겨 두는 기간. 슬롯 키에 날짜가 들어 있으므로

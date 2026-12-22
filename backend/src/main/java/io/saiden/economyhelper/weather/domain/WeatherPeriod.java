@@ -73,13 +73,7 @@ public record WeatherPeriod(LocalDate from, LocalDate to) {
         int length = days == null || days < 1 ? 1 : days;
 
         LocalDate end = start.plusDays(length - 1L);
-        LocalDate limit = lastForecastDay(today, today);
-        // 시작이 이미 상한 너머면 자르지 않는다 — 자르면 to < from이 되어 생성자가 막고,
-        // 무엇보다 "볼 수 없다"는 사실이 사라진다
-        if (!start.isAfter(limit) && end.isAfter(limit)) {
-            end = limit;
-        }
-        return new WeatherPeriod(start, end);
+        return trimmed(start, end, today);
     }
 
     /**
@@ -98,11 +92,16 @@ public record WeatherPeriod(LocalDate from, LocalDate to) {
                 ? (offset == 0 ? base : base.minusDays(1))
                 : base.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
         LocalDate sunday = first.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
+        return trimmed(first, sunday, today);
+    }
+
+    /**
+     * 꼬리만 상한에서 자른다. 시작이 이미 상한 너머면 자르지 않는다 — 자르면 to &lt; from이 되어 생성자가 막고,
+     * 무엇보다 「볼 수 없다」는 사실이 사라진다.
+     */
+    private static WeatherPeriod trimmed(LocalDate from, LocalDate to, LocalDate today) {
         LocalDate limit = lastForecastDay(today, today);
-        if (!first.isAfter(limit) && sunday.isAfter(limit)) {
-            sunday = limit;
-        }
-        return new WeatherPeriod(first, sunday);
+        return new WeatherPeriod(from, !from.isAfter(limit) && to.isAfter(limit) ? limit : to);
     }
 
     /**

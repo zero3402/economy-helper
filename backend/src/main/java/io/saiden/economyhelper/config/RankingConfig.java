@@ -1,8 +1,6 @@
 package io.saiden.economyhelper.config;
 
-import io.saiden.economyhelper.config.EconomyHelperProperties.Weights;
 import io.saiden.economyhelper.news.domain.PopularityScorer;
-import io.saiden.economyhelper.news.domain.RankingWeights;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,14 +14,8 @@ public class RankingConfig {
      */
     @Bean
     public PopularityScorer popularityScorer(EconomyHelperProperties properties) {
-        Weights weights = properties.ranking().weights();
         return new PopularityScorer(
-                new RankingWeights(
-                        weights.feedRank(),
-                        weights.recency(),
-                        weights.keywordMatch(),
-                        weights.buzz()),
-                properties.ranking().recencyHalfLife());
+                properties.ranking().weights(), properties.ranking().recencyHalfLife());
     }
 
     /** 시간을 주입 가능하게 둬야 랭킹·정기 발송을 결정적으로 테스트할 수 있다. */

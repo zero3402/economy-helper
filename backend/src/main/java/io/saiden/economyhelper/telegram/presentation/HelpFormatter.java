@@ -5,8 +5,6 @@ import static io.saiden.economyhelper.telegram.presentation.MessageLayout.head;
 import static io.saiden.economyhelper.telegram.presentation.MessageLayout.title;
 
 import io.saiden.economyhelper.telegram.adapter.in.web.Command;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * 도움말과 사용법 안내.
@@ -68,18 +66,12 @@ public final class HelpFormatter {
      *
      * <p><b>줄임말을 예시 뒤에 붙인다.</b> 줄을 따로 만들지 않는 이유는 목록이 이미
      * 「예시 / 설명」 두 줄 짜임이라, 세 줄이 되면 명령 여섯 개가 화면 한 통을 다 먹는다.
-     * <p>지금은 여섯 명령이 모두 줄임말을 든다 — {@code notesOf}의 줄임말 분기는 줄임말 없는
-     * 명령을 더할 여지로 남겨 둔 것이다.
      */
     private static String commandList() {
         StringBuilder list = new StringBuilder();
         for (Command command : Command.values()) {
             list.append("\n\n").append(Html.escape(command.example()));
-            String notes = notesOf(command);
-            if (!notes.isEmpty()) {
-                list.append(" (").append(notes).append(")");
-            }
-            list.append("\n").append(describe(command));
+            list.append(" (").append(notesOf(command)).append(")\n").append(describe(command));
         }
         return list.toString();
     }
@@ -95,14 +87,8 @@ public final class HelpFormatter {
      * 두 줄 짜임을 지킨다.
      */
     private static String notesOf(Command command) {
-        List<String> notes = new ArrayList<>(2);
-        if (command.shortToken() != null) {
-            notes.add("또는 " + Html.escape(command.shortToken()));
-        }
-        if (command.argument() == Command.Argument.OPTIONAL) {
-            notes.add("검색어 생략 가능");
-        }
-        return String.join(" · ", notes);
+        String shortToken = "또는 " + Html.escape(command.shortToken());
+        return command.argument() == Command.Argument.OPTIONAL ? shortToken + " · 검색어 생략 가능" : shortToken;
     }
 
     /**

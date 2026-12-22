@@ -7,6 +7,7 @@ import io.saiden.economyhelper.shared.support.Chars;
 import io.saiden.economyhelper.weather.domain.HalfDay;
 import io.saiden.economyhelper.weather.domain.HalfDays;
 import io.saiden.economyhelper.weather.domain.SkyCondition;
+import io.saiden.economyhelper.weather.domain.Weather;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -54,18 +55,13 @@ record VillageBlock(Items items) {
     /**
      * 이 발표를 <b>시각 축</b>으로 세운다 — <b>발표마다 한 번만</b> 편다. 이른 발표가 필요한지 묻는 것
      * ({@link Axis#hasBothHalves}·{@link Axis#extremes})과 하루로 접는 것({@link Axis#toDays})이
-     * 이 하나를 같이 쓴다.
+     * 이 하나를 같이 쓴다. 일 최저·최고만 축 밖으로 뺀다.
      */
     Axis axis() {
-        return axisOf(rows());
-    }
-
-    /** 평평한 행을 <b>시각 축</b>으로 세운다. 일 최저·최고만 축 밖으로 뺀다. */
-    private static Axis axisOf(List<Item> rows) {
         Map<LocalDateTime, Map<String, String>> byMoment = new TreeMap<>();
         Map<LocalDate, BigDecimal> lows = new TreeMap<>();
         Map<LocalDate, BigDecimal> highs = new TreeMap<>();
-        for (Item row : rows) {
+        for (Item row : rows()) {
             LocalDate date = row.date();
             if (date == null) {
                 continue;
@@ -84,7 +80,7 @@ record VillageBlock(Items items) {
                         .put(row.category(), row.fcstValue());
             }
         }
-        return new Axis(byMoment, lows, highs);
+        return new Axis(byMoment, new Extremes(lows, highs));
     }
 
     private static void putNumber(Map<LocalDate, BigDecimal> into, LocalDate date, String value) {
@@ -164,29 +160,28 @@ record VillageBlock(Items items) {
         }
     }
 
-    /** 시각을 축으로 세운 것 + 하루에 붙는 값 둘. */
-    record Axis(Map<LocalDateTime, Map<String, String>> byMoment,
-                Map<LocalDate, BigDecimal> lows,
-                Map<LocalDate, BigDecimal> highs) {
-
-        private Axis(Map<LocalDateTime, Map<String, String>> byMoment, Extremes extremes) {
-            this(byMoment, extremes.lows(), extremes.highs());
-        }
+    /**
+     * 시각을 축으로 세운 것 + 하루에 붙는 값 둘.
+     *
+     * @param extremes 이 발표에 실린 <b>일 최저·최고</b>({@code TMN}·{@code TMX}). 따로 두는 이유는 <b>오늘 것이
+     *                 이른 발표에만 남기 때문</b>이다({@code KmaVillageApi.earlierFor}의 표)
+     */
+    record Axis(Map<LocalDateTime, Map<String, String>> byMoment, Extremes extremes) {
 
         /**
          * 하루치 목록 — <b>오전·오후가 다 있는 날만.</b>
          *
          * @throws IllegalStateException 시각도 일 극값도 하나 없을 때
          */
-        List<KmaVillageApi.VillageDay> toDays() {
-            if (byMoment.isEmpty() && lows.isEmpty() && highs.isEmpty()) {
+        List<Weather.Daily> toDays() {
+            if (byMoment.isEmpty() && extremes.lows().isEmpty() && extremes.highs().isEmpty()) {
                 throw new IllegalStateException("기상청 단기예보 응답에 시각이 없습니다");
             }
             Columns columns = columns();
             Map<LocalDate, List<HalfDay>> halvesByDay = HalfDays.byDay(
                     columns.times(), columns.chances(), columns.amounts(), columns.skies());
 
-            List<KmaVillageApi.VillageDay> days = new ArrayList<>();
+            List<Weather.Daily> days = new ArrayList<>();
             halvesByDay.forEach((date, halves) -> {
                 // ⚠️ **반나절 하나뿐인 날은 버린다 — 오늘도 예외가 아니다.**
                 //    요구는 「두 줄은 언제나 나온다」이고, 반쪽을 내보내면 읽는 사람이 나머지
@@ -204,8 +199,8 @@ record VillageBlock(Items items) {
                     log.warn("[weather] 기상청 단기예보 {}에 기온이 없어 뺍니다", date);
                     return;
                 }
-                days.add(new KmaVillageApi.VillageDay(date,
-                        HalfDays.commonestSky(skiesOf(date)), low, high, halves));
+                days.add(Weather.Daily.withChance(date, HalfDays.commonestSky(skiesOf(date)), low, high, null)
+                        .withHalves(halves));
             });
             return List.copyOf(days);
         }
@@ -225,17 +220,6 @@ record VillageBlock(Items items) {
                 }
             }
             return halves.size() == HalfDay.Half.values().length;
-        }
-
-        /**
-         * 이 발표에 실린 <b>일 최저·최고</b>({@code TMN}·{@code TMX}).
-         *
-         * <p>따로 꺼내는 이유는 <b>오늘 것이 이른 발표에만 남기 때문</b>이다 — 실측(2026-08-26):
-         * 02시 발표에는 오늘 {@code TMN=24.0}·{@code TMX=32.0}이 있고, 05·11시에는 {@code TMN}이,
-         * 14시에는 <b>둘 다</b> 없다. 그 02시 발표는 <b>오후에도 그대로 조회된다</b>(14:29 확인).
-         */
-        Extremes extremes() {
-            return new Extremes(lows, highs);
         }
 
         /** {@code HalfDays.byDay}가 요구하는 병렬 배열 넷으로 편다. */
@@ -281,7 +265,7 @@ record VillageBlock(Items items) {
             }
             Map<LocalDateTime, Map<String, String>> merged = new TreeMap<>(earlier.byMoment);
             merged.putAll(byMoment);
-            return new Axis(merged, extremes().filledFrom(earlier.extremes()));
+            return new Axis(merged, extremes.filledFrom(earlier.extremes));
         }
 
         /**
@@ -295,15 +279,11 @@ record VillageBlock(Items items) {
          * <b>두 시간축</b>이 선다(저녁에 물으면 「이미 지난 낮 최고 / 남은 밤 최저」다).
          */
         BigDecimal lowOf(LocalDate date) {
-            return complete(date) ? lows.get(date) : hourlyBound(date, true);
+            return extremes.has(date) ? extremes.lows().get(date) : hourlyBound(date, true);
         }
 
         BigDecimal highOf(LocalDate date) {
-            return complete(date) ? highs.get(date) : hourlyBound(date, false);
-        }
-
-        private boolean complete(LocalDate date) {
-            return extremes().has(date);
+            return extremes.has(date) ? extremes.highs().get(date) : hourlyBound(date, false);
         }
 
         private BigDecimal hourlyBound(LocalDate date, boolean lowest) {

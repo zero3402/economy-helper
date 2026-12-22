@@ -176,6 +176,10 @@ class WeatherResolverTest {
         assertThat(WeatherResolver.daysLaterAsTyped("3일 뒤의 파리")).contains(3);
         assertThat(WeatherResolver.daysLaterAsTyped("3일 뒤부터 파리")).contains(3);
         assertThat(WeatherResolver.daysLaterAsTyped("파리 3일뒤날씨")).contains(3);
+        for (String typed : new String[] {"3일 뒤엔 파리", "3일 뒤쯤 파리", "3일 후까지 파리", "3일 뒤 정도 파리",
+                "3일 후정도 파리", "3일 뒤는 파리"}) {
+            assertThat(WeatherResolver.daysLaterAsTyped(typed)).as(typed).contains(3);
+        }
         assertThat(WeatherResolver.daysLaterAsTyped("3일 뒤, 파리")).as("기호도 낱말의 끝이다").contains(3);
     }
 

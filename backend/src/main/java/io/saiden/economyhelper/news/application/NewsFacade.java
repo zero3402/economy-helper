@@ -4,16 +4,13 @@ import io.saiden.economyhelper.news.domain.Article;
 import io.saiden.economyhelper.news.domain.NewsItem;
 import io.saiden.economyhelper.news.domain.ScoredArticle;
 import io.saiden.economyhelper.shared.support.Concurrently;
+import io.saiden.economyhelper.shared.support.Fingerprint;
 import io.saiden.economyhelper.shared.support.Outage;
 import io.saiden.economyhelper.translate.application.TranslationService;
 import io.saiden.economyhelper.translate.domain.Translation;
 import io.saiden.economyhelper.translate.domain.TranslationRequest;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -128,13 +125,7 @@ public class NewsFacade {
 
     private static String cacheKeyOf(Article article) {
         String text = article.title() + "\n" + (article.description() == null ? "" : article.description());
-        byte[] digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256을 지원하지 않는 JVM입니다", e);
-        }
         // 앞 8바이트(16자)면 충분하다 — 같은 링크 안에서 글이 다른지만 가르면 된다
-        return article.link() + "|" + HexFormat.of().formatHex(digest, 0, 8);
+        return article.link() + "|" + Fingerprint.of(text, 8);
     }
 }

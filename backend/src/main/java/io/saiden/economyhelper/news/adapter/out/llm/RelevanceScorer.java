@@ -9,11 +9,8 @@ import io.saiden.economyhelper.news.domain.Article;
 import io.saiden.economyhelper.news.domain.PopularityScorer;
 import io.saiden.economyhelper.shared.support.Chars;
 import io.saiden.economyhelper.shared.support.FailureReason;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import io.saiden.economyhelper.shared.support.Fingerprint;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -201,16 +198,10 @@ public class RelevanceScorer implements RelevanceJudge {
      * 새 키와 겹치지 않아 아무도 안 읽은 채 TTL 뒤 사라진다.
      */
     public static String fingerprintOf(List<Article> candidates) {
-        MessageDigest sha256;
-        try {
-            sha256 = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256을 지원하지 않는 JVM입니다", e);
-        }
-        for (Article candidate : candidates) {
-            sha256.update((candidate.link() + "\n" + candidate.title() + "\n").getBytes(StandardCharsets.UTF_8));
-        }
-        return HexFormat.of().formatHex(sha256.digest(), 0, 16);
+        String text = candidates.stream()
+                .map(candidate -> candidate.link() + "\n" + candidate.title() + "\n")
+                .collect(Collectors.joining());
+        return Fingerprint.of(text, 16);
     }
 
     /**

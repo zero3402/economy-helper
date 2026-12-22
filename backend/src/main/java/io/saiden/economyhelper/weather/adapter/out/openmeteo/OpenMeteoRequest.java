@@ -75,10 +75,8 @@ final class OpenMeteoRequest {
      * <p>일별을 안 받으므로 {@code daily}가 없어도 실패가 아니고, {@code hourly}가 없으면 빈 맵이다(캐시에는 안
      * 담긴다). HTTP 실패는 그대로 던진다 — 삼키는 쪽은 부르는 {@code WeatherService}다({@code OpenMeteoHourlyClient} javadoc 참고).
      */
-    static Map<LocalDate, List<HalfDay>> hourly(RestClient restClient, String path,
-                                                           String hourlyFields, GeoLocation place,
-                                                           WeatherPeriod period) {
-        Response response = get(restClient, path, null, hourlyFields, place, period);
+    static Map<LocalDate, List<HalfDay>> hourly(RestClient restClient, GeoLocation place, WeatherPeriod period) {
+        Response response = get(restClient, FORECAST_PATH, null, FORECAST_HOURLY_FIELDS, place, period);
         return response == null || response.hourly() == null
                 ? Map.of()
                 : response.hourly().halvesByDay();

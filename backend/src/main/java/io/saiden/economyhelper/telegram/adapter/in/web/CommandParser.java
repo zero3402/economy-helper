@@ -1,5 +1,6 @@
 package io.saiden.economyhelper.telegram.adapter.in.web;
 
+import io.saiden.economyhelper.shared.support.Chars;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -60,10 +61,9 @@ public final class CommandParser {
         if (!trimmed.startsWith("/")) {
             return Optional.empty();
         }
-        int firstSpace = indexOfWhitespace(trimmed);
-        return Optional.of(firstSpace < 0
-                ? new Parts(trimmed, "")
-                : new Parts(trimmed.substring(0, firstSpace), trimmed.substring(firstSpace).strip()));
+        // 텔레그램 클라이언트에 따라 개행이나 탭으로 인자를 넘기는 경우가 있다
+        int headEnd = Chars.skipWhile(trimmed, 0, c -> !Character.isWhitespace(c));
+        return Optional.of(new Parts(trimmed.substring(0, headEnd), trimmed.substring(headEnd).strip()));
     }
 
     /**
@@ -98,15 +98,5 @@ public final class CommandParser {
             out.append(Character.isSpaceChar(c) && !Character.isWhitespace(c) ? ' ' : c);
         }
         return out.toString();
-    }
-
-    /** 텔레그램 클라이언트에 따라 개행이나 탭으로 인자를 넘기는 경우가 있다. */
-    private static int indexOfWhitespace(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            if (Character.isWhitespace(text.charAt(i))) {
-                return i;
-            }
-        }
-        return -1;
     }
 }

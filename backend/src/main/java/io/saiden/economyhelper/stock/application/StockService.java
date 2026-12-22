@@ -138,16 +138,6 @@ public class StockService {
     }
 
     /**
-     * 시세만 — <b>테스트 편의다.</b> 운영 코드는 전망·차트까지 붙는 {@link #answer}를 쓴다.
-     *
-     * @return 시가총액 1위 후보의 시세. 걸리는 종목이 없으면 {@link Optional#empty()}
-     * @throws Unavailable 출처가 장애로 실패해 찾지 못했을 때({@link #answer})
-     */
-    Optional<StockQuote> quote(String query) {
-        return answer(query).map(Answer::quote);
-    }
-
-    /**
      * 시세와 <b>전망</b>을 함께 — {@code /stock} 검색이 쓴다.
      *
      * <p>전망을 여기서 붙이는 이유는 <b>종목코드가 여기까지만 있기 때문</b>이다({@link Answer} 참고).

@@ -17,8 +17,6 @@ import io.saiden.economyhelper.stock.application.port.out.UsOutlookClient;
 import io.saiden.economyhelper.stock.domain.StockOutlook;
 import java.math.BigDecimal;
 import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -234,7 +232,7 @@ public class FmpUsOutlookClient implements UsOutlookClient {
      */
     private <T> Fetched<List<T>> fetchAll(String path, String symbol,
                                           ParameterizedTypeReference<List<T>> type) {
-        String uri = baseUrl + path + "?symbol=" + encode(symbol) + "&apikey=" + apiKey;
+        String uri = baseUrl + path + "?symbol=" + FmpApi.encode(symbol) + "&apikey=" + apiKey;
         try {
             return new Fetched<>(restClient.get().uri(URI.create(uri)).retrieve().body(type),
                     null, true);
@@ -254,10 +252,6 @@ public class FmpUsOutlookClient implements UsOutlookClient {
             }
             return new Fetched<>(null, e, true);
         }
-    }
-
-    private static String encode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     /**

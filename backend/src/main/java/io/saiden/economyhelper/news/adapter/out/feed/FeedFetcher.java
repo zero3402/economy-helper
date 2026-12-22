@@ -11,9 +11,6 @@ import io.saiden.economyhelper.news.application.port.out.ArticleFeed;
 import io.saiden.economyhelper.news.domain.Article;
 import io.saiden.economyhelper.news.domain.FeedType;
 import io.saiden.economyhelper.news.domain.NewsSource;
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +29,7 @@ import org.springframework.web.client.RestClient;
  * {@link #fetch}가 실패를 {@link ArticleFeed.Unavailable}로 <b>감싸기 전에</b> 돌아야 한다 —
  * {@code @Retry}를 달면 감싼 예외를 보게 되어 재시도 설정의 무시 목록(열린 브레이커)이 먹지 않는다.
  *
- * <p>실패는 빈 리스트가 아니라 예외다 — 빈 리스트는 「피드가 답했는데 창 안의 기사가 없다」다. 한 매체를
+ * <p>실패는 빈 리스트가 아니라 예외다 — 빈 리스트는 「피드가 답했는데 기사가 없다」다. 한 매체를
  * 건너뛰고 나머지로 답하는 것은 호출자({@code NewsService.fetchEach})가 하고, 전부 실패하면 장애로 알린다.
  */
 @Component
@@ -53,22 +50,17 @@ public class FeedFetcher implements ArticleFeed {
     private final EconomyHelperProperties properties;
     private final CircuitBreakerRegistry circuitBreakers;
     private final RetryRegistry retries;
-    private final Clock clock;
-    private final Duration maxAge;
     private final Map<FeedType, FeedClient> parsers = new EnumMap<>(FeedType.class);
 
     public FeedFetcher(RestClient.Builder builder,
                        EconomyHelperProperties properties,
                        CircuitBreakerRegistry circuitBreakers,
                        RetryRegistry retries,
-                       Clock clock,
                        List<FeedClient> feedClients) {
         this.restClient = builder.defaultHeader("User-Agent", USER_AGENT).build();
         this.properties = properties;
         this.circuitBreakers = circuitBreakers;
         this.retries = retries;
-        this.clock = clock;
-        this.maxAge = properties.ranking().maxAge();
         for (FeedClient client : feedClients) {
             parsers.put(client.type(), client);
         }
@@ -122,17 +114,6 @@ public class FeedFetcher implements ArticleFeed {
             log.info("[{}] 다른 매체 기사 {}건을 뺐습니다 ({}건 중)",
                     source, parsed.size() - own.size(), parsed.size());
         }
-
-        // 오래된 기사를 여기서 자른다. 신선도 가중치만으로는 못 막는다 — 랭킹 네 항 중
-        // 하나일 뿐이라 피드 앞자리에 놓인 옛 기사가 그대로 1위가 된다. 실측에서 옛 Yahoo 피드가
-        // 50건 중 12건을 2024~2025년 기사로 채웠고 그중 둘이 /news 검색 상위에 올라왔다
-        Instant cutoff = clock.instant().minus(maxAge);
-        List<Article> fresh = own.stream()
-                .filter(article -> article.publishedAt().isAfter(cutoff)).toList();
-        if (fresh.size() < own.size()) {
-            log.info("[{}] {} 넘은 기사 {}건을 뺐습니다 ({}건 중)",
-                    source, maxAge, own.size() - fresh.size(), own.size());
-        }
-        return fresh;
+        return own;
     }
 }

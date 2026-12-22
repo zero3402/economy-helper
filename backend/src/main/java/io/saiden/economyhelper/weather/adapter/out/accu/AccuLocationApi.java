@@ -46,7 +46,7 @@ public class AccuLocationApi {
 
     /**
      * @return 이 좌표의 지점 키
-     * @throws IllegalStateException 키가 없거나, 호출이 실패했거나, 짚어 준 지점이 없을 때.
+     * @throws IllegalStateException 호출이 실패했거나, 짚어 준 지점이 없을 때.
      *                               던져야 {@code WeatherService}가 다음 출처로 넘어간다
      */
     // 브레이커를 여기 걸지 않는다 — 예보({@code AccuWeatherClient.forecast}) 안에서만 불리고 그쪽이 weatherAccuWeather로
@@ -54,9 +54,6 @@ public class AccuLocationApi {
     @Cacheable(cacheNames = CacheNames.ACCU_LOCATION,
             key = "#a0.latitude() + ',' + #a0.longitude()")
     public String keyOf(GeoLocation place) {
-        if (apiKey.isBlank()) {
-            throw new IllegalStateException("AccuWeather API 키가 없습니다");
-        }
         Place found = request(place);
         if (found == null || found.key() == null || found.key().isBlank()) {
             throw new IllegalStateException(

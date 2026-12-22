@@ -63,12 +63,6 @@ final class KisUsQuotes {
     private static final String NYSE = "NYS";
     private static final String AMEX = "AMS";
 
-    /**
-     * 기억한 거래소의 마지막 종가가 이보다 묵었으면 믿지 않는다 — 상장을 옮긴 종목은 옛 거래소에 옛 일봉이 남을 수 있다.
-     * 가장 긴 연휴(목요일 종가 → 화요일 개장 전)가 닷새다.
-     */
-    private static final int STALE_DAYS = 5;
-
     /** 시장 구분 {@code N} — 해외지수. */
     private static final String OVERSEAS_INDEX = "N";
 
@@ -207,7 +201,8 @@ final class KisUsQuotes {
     /**
      * 정규장 밖이고 거래소를 이미 알 때의 지름길 — 어차피 쓰지 않을 {@code last}를 묻지 않고 일봉만 받는다.
      *
-     * @return 거래소를 모르거나, 정규장이거나, 마지막 종가가 묵었으면({@link #STALE_DAYS}) 빈 값 — 현재가부터 찾는다
+     * @return 거래소를 모르거나, 정규장이거나, 마지막 종가가 최근 평일 것이 아니면 빈 값 — 현재가부터 찾는다.
+     *         상장을 옮긴 종목은 옛 거래소에 옛 일봉이 남을 수 있다(평일 휴장일 뒤에는 한 번 더 묻는 것이 대가다)
      */
     private Optional<StockQuote> knownClose(UsSymbol symbol) {
         Instant now = clock.instant();
@@ -216,8 +211,7 @@ final class KisUsQuotes {
             return Optional.empty();
         }
         List<DailyBar> settled = settled(usStockBarsAt(exchange, symbol.symbol(), "미국 종목 일봉 " + symbol.symbol(), now), now);
-        LocalDate oldest = LocalDate.ofInstant(now, Calendars.NEW_YORK).minusDays(STALE_DAYS);
-        if (settled.isEmpty() || settled.getLast().date().isBefore(oldest)) {
+        if (settled.isEmpty() || settled.getLast().date().isBefore(UsSession.lastSettledWeekday(now))) {
             return Optional.empty();
         }
         series.seedBars("us:" + symbol.symbol(), settled);
@@ -334,6 +328,8 @@ final class KisUsQuotes {
      *       거래건수 초과)이 이 앱키에서는 흔한 경로다 — NAS에서 스로틀에 걸렸다고 NYS를
      *       시도조차 못 하면 종목이 빈손이 된다. 전부 실패했으면 <b>원래 예외를 그대로</b>
      *       올린다: 메시지만 베끼면 타입이 사라져 브레이커가 다시 못 가른다.
+     *   <li><b>{@link KisThrottle.Congested}만 곧바로 던진다.</b> 우리 간격 문이 막힌 것이라 다음 거래소도 같은 문에서
+     *       대기 한도를 다시 채운다.
      * </ul>
      *
      * <p>둘이 다 「없다」로 끝나면 그것은 KIS의 장애가 아니라 <b>KIS가 모르는 심볼</b>이므로

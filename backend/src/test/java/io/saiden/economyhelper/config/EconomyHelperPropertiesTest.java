@@ -171,7 +171,6 @@ class EconomyHelperPropertiesTest {
         assertThat(properties.digest().cryptoResults()).isPositive();
         assertThat(properties.digest().economyResults()).isPositive();
 
-        assertThat(properties.ranking().maxAge()).isPositive();
         assertThat(properties.ranking().hackerNews().window()).isPositive();
         assertThat(properties.ranking().hackerNews().hitsPerPage()).isPositive();
 

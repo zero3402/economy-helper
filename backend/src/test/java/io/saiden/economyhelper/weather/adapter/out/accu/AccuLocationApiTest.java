@@ -104,15 +104,6 @@ class AccuLocationApiTest extends WireMockTest {
                 .hasMessageNotContaining(API_KEY);
     }
 
-    @Test
-    @DisplayName("키가 없으면 부르지 않는다 — 빈 키로 호출하면 한도만 축낸다")
-    void skipsCallWithoutApiKey() {
-        AccuLocationApi keyless = apiWith("");
-
-        assertThatThrownBy(() -> keyless.keyOf(MIGEUM)).hasMessageContaining("키");
-        server.verify(0, getRequestedFor(urlPathEqualTo(PATH)));
-    }
-
     private AccuLocationApi apiWith(String apiKey) {
         return new AccuLocationApi(RestClient.builder(),
                 TestProperties.builder().accuWeather(server.baseUrl(), apiKey).build());

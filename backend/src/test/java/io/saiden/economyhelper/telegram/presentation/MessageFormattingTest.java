@@ -268,7 +268,7 @@ class MessageFormattingTest {
     @Test
     @DisplayName("국내와 미국을 무리로 갈라 각각 조회처와 기준을 밝힌다")
     void stockSeparatesByFreshness() {
-        String message = StockFormatter.format(List.of(
+        String message = PresentationFixtures.stocks(List.of(
                 krIndex("코스피", "6345.53"),
                 krStock("삼성전자", "239500"),
                 usIndex("나스닥", "26588.49"),
@@ -306,7 +306,7 @@ class MessageFormattingTest {
     @Test
     @DisplayName("한국투자증권이 답하면 국내도 시각까지 찍힌다 — 이게 평상시 아침 브리핑이다")
     void domesticRealtimeStampsTheTimeNotAClosingDate() {
-        String message = StockFormatter.format(List.of(
+        String message = PresentationFixtures.stocks(List.of(
                 kis("코스피", "6869.83", StockQuote.Money.NONE, StockQuote.Market.DOMESTIC),
                 kis("삼성전자", "268500", StockQuote.Money.KRW, StockQuote.Market.DOMESTIC),
                 kis("나스닥", "26644.91", StockQuote.Money.NONE, StockQuote.Market.US),
@@ -346,7 +346,7 @@ class MessageFormattingTest {
     @Test
     @DisplayName("검색 답도 브리핑과 같은 함수를 쓴다 — 종목이 하나뿐인 통일 뿐이다")
     void singleStockLooksExactlyLikeItsDigestBlock() {
-        String single = StockFormatter.format(List.of(usStock("애플", "302.25")), FX);
+        String single = PresentationFixtures.stocks(List.of(usStock("애플", "302.25")), FX);
 
         assertThat(single).isEqualTo("""
                 <b>증시</b>
@@ -365,7 +365,7 @@ class MessageFormattingTest {
     @Test
     @DisplayName("한쪽만 있으면 그 무리만 나온다 — 없는 무리 자리에 제목을 남기지 않는다")
     void stockOmitsEmptyGroup() {
-        assertThat(StockFormatter.format(List.of(krStock("삼성전자", "239500")), FX))
+        assertThat(PresentationFixtures.stocks(List.of(krStock("삼성전자", "239500")), FX))
                 .isEqualTo("""
                         <b>증시</b>
 
@@ -382,14 +382,14 @@ class MessageFormattingTest {
     @Test
     @DisplayName("지수에는 원화 환산을 붙이지 않는다 — 지수는 통화가 아니다")
     void stockNeverConvertsIndices() {
-        assertThat(StockFormatter.format(List.of(usIndex("나스닥", "26588.49")), FX))
+        assertThat(PresentationFixtures.stocks(List.of(usIndex("나스닥", "26588.49")), FX))
                 .contains("26,588.49").doesNotContain("KRW");
     }
 
     @Test
     @DisplayName("환율이 없으면 달러만 보낸다 — 환산을 못 한다고 시세를 빼면 안 된다")
     void stockFallsBackToUsdWithoutFx() {
-        assertThat(StockFormatter.format(List.of(usStock("애플", "302.25")), null))
+        assertThat(PresentationFixtures.stocks(List.of(usStock("애플", "302.25")), null))
                 .contains("302.25 USD").doesNotContain("KRW").doesNotContain("1 USD =");
     }
 
@@ -400,7 +400,7 @@ class MessageFormattingTest {
                 StockQuote.Money.NONE, StockQuote.Market.DOMESTIC, StockSource.DATA_GO,
                 BASIS.minus(java.time.Duration.ofDays(1)), false);
 
-        assertThat(StockFormatter.format(List.of(krIndex("코스피", "6345.53"), stale), FX))
+        assertThat(PresentationFixtures.stocks(List.of(krIndex("코스피", "6345.53"), stale), FX))
                 .as("무리 기준은 그 무리 끝에 단독으로 — 모든 통이 같은 순서다")
                 .endsWith("금융위원회\n\n2026.08.11(화) (종가)")
                 .as("무리 기준이 대표하지 못하는 줄에만 날짜를 붙인다")
@@ -414,7 +414,7 @@ class MessageFormattingTest {
     void stockDoesNotMarkLinesFromTheSameDay() {
         // 미국 무리는 심볼마다 제 FMP 체결 초를 들고 온다 — 넷이 같은 초일 리가 없다.
         // Instant를 그대로 비교하면 가장 최근 것 하나만 빼고 전부 날짜가 붙는다.
-        String message = StockFormatter.format(List.of(
+        String message = PresentationFixtures.stocks(List.of(
                 at(usIndex("나스닥", "26588.49"), US_AT),
                 at(usIndex("S&P 500", "6721.10"), US_AT.minusSeconds(37)),
                 at(usStock("엔비디아", "184.10"), US_AT.minusSeconds(12)),
@@ -437,7 +437,7 @@ class MessageFormattingTest {
                 null, StockQuote.Money.KRW, StockQuote.Market.DOMESTIC,
                 StockSource.FMP, BASIS, false);
 
-        assertThat(StockFormatter.format(List.of(krStock("코스피", "6345.53"), second), FX))
+        assertThat(PresentationFixtures.stocks(List.of(krStock("코스피", "6345.53"), second), FX))
                 .as("출처는 여럿이어도 블록 하나다 — 사이를 빈 줄로 벌리지 않는다")
                 .contains("금융위원회\nFinancial Modeling Prep\n\n2026.")
                 .as("한 줄에 잇지 않는다")
@@ -455,7 +455,7 @@ class MessageFormattingTest {
                 StockQuote.Money.NONE, StockQuote.Market.DOMESTIC, StockSource.KIS,
                 BASIS.plus(java.time.Duration.ofHours(9)), true);
 
-        String message = StockFormatter.format(List.of(live, krStock("삼성전자", "239500")), FX);
+        String message = PresentationFixtures.stocks(List.of(live, krStock("삼성전자", "239500")), FX);
 
         assertThat(message)
                 .as("성격마다 한 줄 — 실시간이 위다. 출처를 쌓는 것과 같은 규칙이다")
@@ -716,7 +716,7 @@ class MessageFormattingTest {
     // --- 헬퍼 ---------------------------------------------------------------
 
     private static String stock(StockQuote quote) {
-        return StockFormatter.format(List.of(quote), null);
+        return PresentationFixtures.stocks(List.of(quote), null);
     }
 
     private static String crypto(CryptoQuote quote, FxRate fx) {

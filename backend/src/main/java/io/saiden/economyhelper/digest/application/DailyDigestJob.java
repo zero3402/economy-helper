@@ -134,17 +134,12 @@ public class DailyDigestJob extends TriggerableJob {
         // 닿았는지 모르는 통 — 나간 것으로 확인되진 않았지만 되돌리면 두 번 갈 수 있는 통
         List<String> uncertain = new ArrayList<>();
 
-        // 통 하나 안에서 글과 차트가 나눠 쓰는 값들
-        Once<List<Answer>> domestic = Once.of(() -> stockService.answersOf(stockCodes));
-        Once<List<Answer>> american = Once.of(() -> stockService.usAnswersOf(usSymbols));
-        Once<List<CryptoQuote>> coins = Once.of(() -> cryptoService.quotesOf(cryptoMarkets));
-
         // ⚠️ 여기부터 release 판단까지는 **무엇이 새어도 슬롯을 되돌려야 한다.** section()이
         //    RuntimeException을 값으로 바꾸지만 Error와 인터럽트(Concurrently가 IllegalStateException으로
         //    올린다 — 배포 중 종료가 그 경로)는 그대로 새고, 그러면 슬롯은 잡힌 채 아무것도 안 나가
         //    그날 창의 나머지 틱이 전부 「이미 보냈다」가 된다. 한 통이라도 나갔으면 되돌리지 않는다
         try {
-            collectAndSend(domestic, american, coins, delivered, failed, uncertain);
+            collectAndSend(delivered, failed, uncertain);
         } catch (RuntimeException | Error e) {
             if (delivered.isEmpty() && uncertain.isEmpty()) {
                 slot.release(claim);
@@ -173,9 +168,7 @@ public class DailyDigestJob extends TriggerableJob {
      * 네 통을 겹쳐 모아 순서대로 보낸다. 슬롯 되돌림은 부르는 쪽({@link #execute})의 몫이다 —
      * 그래서 환율 조회도 여기서 한다. 그 그물 밖에서 부르면 거기서 샌 것이 슬롯을 잡아 둔 채 끝난다.
      */
-    private void collectAndSend(Once<List<Answer>> domestic,
-                                Once<List<Answer>> american, Once<List<CryptoQuote>> coins,
-                                List<String> delivered, List<DigestResult.Failure> failed,
+    private void collectAndSend(List<String> delivered, List<DigestResult.Failure> failed,
                                 List<String> uncertain) {
         // 환율은 세 통이 함께 쓴다 — 한 번만 조회해 증시·코인 통까지 들고 간다. 통마다
         // 따로 조회하면 환율 통에 찍힌 값과 원화 환산이 서로 다를 수 있다(ADR-0006).
@@ -188,21 +181,22 @@ public class DailyDigestJob extends TriggerableJob {
                 section("환율", () -> {
                     fx.run();
                     FxRate rate = Concurrently.await(fx);
-                    return rate == null ? null : new DigestMessage.Fx(rate);
-                }, () -> List.of(chartOf("환율", "KRW", fxService::dailyBars))),
-                // ⚠️ 글과 차트가 조회를 **한 번만** 나눠 쓴다. 따로 부르면 증시 통 하나가 KIS를
-                //    시세와 일봉으로 따로(호출 사이 1초) 쓰는 사이 1분 시세 캐시가 식어 호출을 다시
-                //    태우고, 글의 값과 차트 캡션이 서로 다른 조회에서 온다
+                    return new Collected(rate == null ? null : new DigestMessage.Fx(rate),
+                            () -> List.of(chartOf("환율", "KRW", fxService::dailyBars)));
+                }),
+                // ⚠️ 글과 차트가 조회를 **한 번만** 나눠 쓴다. 따로 부르면 KIS를 두 번 태우고(호출 사이 1초),
+                //    글의 값과 차트 캡션이 서로 다른 조회에서 온다
                 section("증시", () -> {
-                    List<Answer> kr = domestic.get();
-                    List<Answer> us = american.get();
-                    return stockMessage(Concurrently.await(fx), kr, us);
-                }, () -> stockCharts(domestic.get(), american.get())),
+                    List<Answer> domestic = stockService.answersOf(stockCodes);
+                    List<Answer> american = stockService.usAnswersOf(usSymbols);
+                    return new Collected(stockMessage(Concurrently.await(fx), domestic, american),
+                            () -> stockCharts(domestic, american));
+                }),
                 section("코인", () -> {
-                    List<CryptoQuote> quotes = coins.get();
-                    return cryptoMessage(Concurrently.await(fx), quotes);
-                }, () -> cryptoCharts(coins.get())),
-                section("뉴스", this::newsMessage, List::of)), Supplier::get);
+                    List<CryptoQuote> quotes = cryptoService.quotesOf(cryptoMarkets);
+                    return new Collected(cryptoMessage(Concurrently.await(fx), quotes), () -> cryptoCharts(quotes));
+                }),
+                section("뉴스", () -> new Collected(newsMessage(), List::of))), Supplier::get);
 
         // 발송은 순서대로 — 텔레그램이 같은 방에 초당 한 통을 권고한다(간격은 창구가 지킨다)
         for (Section section : sections) {
@@ -211,36 +205,12 @@ public class DailyDigestJob extends TriggerableJob {
     }
 
     /**
-     * <b>한 번만 계산하고 그 값을 다시 준다</b> — 통 하나의 글과 차트가 같은 조회를 나눠 쓴다.
+     * 통 하나가 모은 것 — 글, 그리고 <b>같은 조회의 값으로</b> 그릴 차트들.
      *
-     * <p><b>캐시가 아니다</b> — 브리핑 한 번보다 오래 살지 않아 키도 만료도 없다.
-     * <b>동기화하지 않는다</b> — 한 통의 글과 차트는 같은 스레드에서 차례로 돌고, 통마다 제 것을 든다.
-     * <b>실패는 기억하지 않는다</b> — {@code message}가 던지면 통이 접혀 차트를 아예 안 부른다.
-     * <b>{@code null}은 기억한다</b> — 끝났는지를 값이 아니라 {@code computed}가 들고 있어서다.
+     * @param message 보낼 값. {@code null}이면 보낼 내용이 없다(차트도 안 모은다)
+     * @param charts  통에 딸릴 차트들. <b>여기서 실패해도 통은 나간다</b> — 차트는 보충이다
      */
-    private static final class Once<T> implements Supplier<T> {
-
-        private final Supplier<T> work;
-        private boolean computed;
-        private T value;
-
-        private Once(Supplier<T> work) {
-            this.work = work;
-        }
-
-        static <T> Once<T> of(Supplier<T> work) {
-            return new Once<>(work);
-        }
-
-        /** {@code null}을 「아직」의 표시로 쓰지 않는다 — 결과가 {@code null}이어도 다시 계산하지 않는다. */
-        @Override
-        public T get() {
-            if (!computed) {
-                value = work.get();
-                computed = true;
-            }
-            return value;
-        }
+    private record Collected(DigestMessage message, Supplier<List<DigestMessage.Chart>> charts) {
     }
 
     /**
@@ -265,21 +235,17 @@ public class DailyDigestJob extends TriggerableJob {
      * <p>동시에 도는 자리라 예외가 그대로 올라가면 <b>다른 통까지 함께 죽는다</b> —
      * "넷 중 하나가 실패해도 나머지는 나간다"가 여기서 깨진다. 사유를 값으로 바꿔 들고 간다.
      *
-     * @param message 보낼 값. {@code null}이면 보낼 내용이 없다
-     * @param charts  통에 딸릴 차트들. <b>여기서 실패해도 통은 나간다</b> — 차트는 보충이지
-     *                답이 아니다. 그래서 값을 모으는 {@code message}와 달리 이 공급자의 실패는
-     *                통을 죽이지 않는다
+     * @param collect 통의 글과 차트를 모은다
      */
-    private Supplier<Section> section(String name, Supplier<DigestMessage> message,
-                                      Supplier<List<DigestMessage.Chart>> charts) {
+    private Supplier<Section> section(String name, Supplier<Collected> collect) {
         return () -> {
             try {
-                DigestMessage value = message.get();
-                if (value == null) {
+                Collected collected = collect.get();
+                if (collected.message() == null) {
                     log.info("[digest] {} 통에 보낼 내용이 없습니다", name);
                     return new Section(name, null, "보낼 내용이 없습니다", List.of());
                 }
-                return new Section(name, value, null, chartsOrNone(name, charts));
+                return new Section(name, collected.message(), null, chartsOrNone(name, collected.charts()));
             } catch (RuntimeException e) {
                 log.error("[digest] {} 통 수집 실패: {}", name, e.toString());
                 return new Section(name, null, DigestResult.Failure.of(name, e).reason(), List.of());

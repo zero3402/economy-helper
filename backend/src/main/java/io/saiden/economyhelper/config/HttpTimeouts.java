@@ -3,7 +3,6 @@ package io.saiden.economyhelper.config;
 import io.saiden.economyhelper.config.EconomyHelperProperties.HttpTimeout;
 import java.io.IOException;
 import java.net.URI;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -86,12 +85,8 @@ public class HttpTimeouts {
         return pools.computeIfAbsent(timeout.connect() + "|" + timeout.read(), key -> {
             log.info("[http] 타임아웃 — connect {} / read {} (첫 호스트 {})",
                     timeout.connect(), timeout.read(), host);
-            return factories.build(withTimeouts(timeout.connect(), timeout.read()));
+            return factories.build(defaults.withTimeouts(timeout.connect(), timeout.read()));
         });
-    }
-
-    private HttpClientSettings withTimeouts(Duration connect, Duration read) {
-        return defaults.withTimeouts(connect, read);
     }
 
     /** 요청 시점에 손에 있는 유일한 키가 URI다 — 거기서 호스트를 꺼내 고른다. */

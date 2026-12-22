@@ -78,13 +78,8 @@ public final class StockFormatter {
      *
      * <p>종목코드·거래소는 여전히 적지 않는다 — 이름이 이미 그 종목을 가리킨다. 환산에 쓴
      * 환율도 적지 않는다 — 환율은 {@code /fx}와 브리핑 환율 통이 따로 있다.
-     */
-    public static String format(List<StockQuote> quotes, FxRate fx) {
-        return format(quotes, fx, Map.of());
-    }
-
-    /**
-     * 전망까지 붙인 것 — 목표주가·실적발표일·배당이 있는 종목에만 줄이 붙는다.
+     *
+     * <p>목표주가·실적발표일·배당이 있는 종목에만 전망 줄이 붙는다.
      *
      * <p>시세와 전망은 수명이 달라 따로 온다(이유는 {@code stock.application.Answer}) — 여기서 만난다.
      *

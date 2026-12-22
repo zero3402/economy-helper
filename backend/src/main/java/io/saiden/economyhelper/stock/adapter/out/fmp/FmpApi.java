@@ -117,7 +117,7 @@ public class FmpApi {
         return status == 402 || status == 403;
     }
 
-    private static String encode(String value) {
+    static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 

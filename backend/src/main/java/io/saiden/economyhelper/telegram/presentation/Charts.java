@@ -47,10 +47,7 @@ public final class Charts {
                         tag, subject, series == null ? 0 : series.size());
                 return Optional.empty();
             }
-            byte[] png = ChartRenderer.render(series);
-            return png.length == 0
-                    ? Optional.empty()
-                    : Optional.of(new ChartImage(png, ChartCaption.of(subject, unit, series)));
+            return Optional.of(new ChartImage(ChartRenderer.render(series), ChartCaption.of(subject, unit, series)));
         } catch (RuntimeException e) {
             log.info("[{}] {} 일봉을 못 받아 차트를 뺍니다: {}", tag, subject, FailureReason.of(e));
             return Optional.empty();

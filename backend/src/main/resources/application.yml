@@ -27,14 +27,16 @@ spring:
   threads:
     virtual:
       enabled: true
-  # 종료할 때 돌고 있는 정기 발송을 기다린다. 가상 스레드 스케줄러는 기본이 「안 기다림」이라, 배포가 수집과
-  # 겹치면 슬롯만 잡힌 채 죽어 그날 발송이 사라진다(SchedulerShutdownTest).
+  # 종료할 때 돌고 있는 정기 발송을 기다린다. 안 기다리면 배포가 수집과 겹칠 때 슬롯만 잡힌 채 죽어
+  # 그날 발송이 사라진다(SchedulingConfig.taskScheduler · SchedulerShutdownTest).
   # ⚠️ 컨테이너의 종료 유예가 이보다 길어야 한다(docker-compose.prod.yml의 stop_grace_period)
+  lifecycle:
+    timeout-per-shutdown-phase: 60s
   task:
     scheduling:
-      shutdown:
-        await-termination: true
-        await-termination-period: 60s
+      # 스케줄 잡이 셋이다(브리핑·날씨·자체 핑) — 모자라면 긴 브리핑이 다른 잡을 막는다
+      pool:
+        size: 3
   # 외부 호출(피드 여덟·HN·Gemini·텔레그램)에 타임아웃을 건다. 없으면 응답 없는 상대를 만났을 때
   # 정기 발송이 무한히 멈추고 그 사이 ShedLock을 lockAtMostFor(20분)까지 쥐고 있는다.
   # Boot 4.0부터 단수 spring.http.client.*는 deprecated다 — clients(복수)를 쓴다.
@@ -216,10 +218,6 @@ economy-helper:
       keyword-match: 0.25
       buzz: 0.15           # Hacker News 실측 (points + num_comments)
     recency-half-life: 6h
-    # 이보다 오래된 기사는 수집 단계에서 버린다. 신선도 가중치는 랭킹 네 항 중 하나일 뿐이라
-    # 피드 앞자리에 놓인 옛 기사를 못 막는다 — 옛 Yahoo 피드는 50건 중 12건이 2024~2025년 기사였다.
-    # 재테크 뉴스에서 사흘이 넘은 것은 답이 아니다.
-    max-age: 3d
     hacker-news:
       # 매체가 조회수·댓글을 공개하지 않고 Most Read 페이지도 전부 403/404라,
       # HN이 무료로 얻을 수 있는 유일한 실측 반응이다.
@@ -719,8 +717,6 @@ resilience4j:
       #    다시 적는다. Congested는 없다 — 그건 KIS의 간격 문이고 여기와 무관하다
       polygon:
         baseConfig: default
-        ignoreExceptions:
-          - io.github.resilience4j.ratelimiter.RequestNotPermitted
       dataGo:
         baseConfig: default
       # ⚠️ ETF 시세(증권상품시세정보)는 주식시세정보와 **활용신청이 따로**다. 신청 전·만료 뒤에는

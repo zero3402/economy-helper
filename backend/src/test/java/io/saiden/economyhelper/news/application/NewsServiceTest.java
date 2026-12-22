@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.within;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.saiden.economyhelper.config.EconomyHelperProperties.Feed;
-import io.saiden.economyhelper.config.EconomyHelperProperties.Weights;
 import io.saiden.economyhelper.news.adapter.out.feed.FeedFetcher;
 import io.saiden.economyhelper.news.adapter.out.hackernews.HackerNewsApi;
 import io.saiden.economyhelper.news.adapter.out.hackernews.HackerNewsBuzzClient;
@@ -585,13 +584,11 @@ class NewsServiceTest {
             super(RestClient.builder(),
                     TestProperties.builder()
                             .feeds(new EnumMap<NewsSource, Feed>(NewsSource.class))
-                            .weights(new Weights(1, 1, 1, 1))
+                            .weights(new RankingWeights(1, 1, 1, 1))
                             .recencyHalfLife(Duration.ofHours(6))
-                            .maxAge(Duration.ofDays(3))
                             .build(),
                     CircuitBreakerRegistry.ofDefaults(),
                     TestRetries.registry(),
-                    Clock.systemUTC(),
                     List.of());
             this.bySource = bySource;
             this.down = down;

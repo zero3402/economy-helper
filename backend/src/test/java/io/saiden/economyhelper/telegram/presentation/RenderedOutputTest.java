@@ -132,38 +132,38 @@ class RenderedOutputTest {
         cases.put("fx/unavailable", FxFormatter.unavailable());
 
         // --- 증시 -----------------------------------------------------------
-        cases.put("stock/both-groups", StockFormatter.format(List.of(
+        cases.put("stock/both-groups", PresentationFixtures.stocks(List.of(
                 krIndex("코스피", "3182.44"), krStock("삼성전자", "82000", "-5.40"),
                 usIndex("나스닥", "21713.14"), usStock("애플", "232.78")), FX));
-        cases.put("stock/domestic-only", StockFormatter.format(List.of(
+        cases.put("stock/domestic-only", PresentationFixtures.stocks(List.of(
                 krIndex("코스피", "3182.44"), krStock("삼성전자", "82000", "-5.40")), FX));
-        cases.put("stock/us-only", StockFormatter.format(List.of(
+        cases.put("stock/us-only", PresentationFixtures.stocks(List.of(
                 usStock("애플", "232.78")), FX));
-        cases.put("stock/us-without-fx", StockFormatter.format(List.of(
+        cases.put("stock/us-without-fx", PresentationFixtures.stocks(List.of(
                 usStock("애플", "232.78")), null));
-        cases.put("stock/index-only", StockFormatter.format(List.of(
+        cases.put("stock/index-only", PresentationFixtures.stocks(List.of(
                 krIndex("코스피", "3182.44")), FX));
-        cases.put("stock/realtime-and-closing-mixed", StockFormatter.format(List.of(
+        cases.put("stock/realtime-and-closing-mixed", PresentationFixtures.stocks(List.of(
                 kis("코스피", "3182.44", StockQuote.Money.NONE, StockQuote.Market.DOMESTIC),
                 krStock("삼성전자", "82000", "-5.40")), FX));
-        cases.put("stock/two-sources-one-group", StockFormatter.format(List.of(
+        cases.put("stock/two-sources-one-group", PresentationFixtures.stocks(List.of(
                 kis("삼성전자", "82000", StockQuote.Money.KRW, StockQuote.Market.DOMESTIC),
                 krStock("SK하이닉스", "241000", "1.20")), FX));
-        cases.put("stock/closing-dates-differ", StockFormatter.format(List.of(
+        cases.put("stock/closing-dates-differ", PresentationFixtures.stocks(List.of(
                 krIndex("코스피", "3182.44"),
                 at(krStock("삼성전자", "82000", "-5.40"), BASIS_PREV)), FX));
-        cases.put("stock/us-timestamps-differ", StockFormatter.format(List.of(
+        cases.put("stock/us-timestamps-differ", PresentationFixtures.stocks(List.of(
                 usStock("애플", "232.78"),
                 at(usStock("엔비디아", "182.02"), US_AT.minusSeconds(37))), FX));
-        cases.put("stock/change-up", StockFormatter.format(List.of(
+        cases.put("stock/change-up", PresentationFixtures.stocks(List.of(
                 krStock("삼성전자", "82000", "4.89")), null));
-        cases.put("stock/change-flat", StockFormatter.format(List.of(
+        cases.put("stock/change-flat", PresentationFixtures.stocks(List.of(
                 krStock("삼성전자", "82000", "0")), null));
-        cases.put("stock/change-unknown", StockFormatter.format(List.of(
+        cases.put("stock/change-unknown", PresentationFixtures.stocks(List.of(
                 krStock("삼성전자", "82000", null)), null));
-        cases.put("stock/change-rounds", StockFormatter.format(List.of(
+        cases.put("stock/change-rounds", PresentationFixtures.stocks(List.of(
                 krStock("삼성전자", "82000", "-1.451")), null));
-        cases.put("stock/escaped-name", StockFormatter.format(List.of(
+        cases.put("stock/escaped-name", PresentationFixtures.stocks(List.of(
                 usIndex("S&P 500", "6481.40")), null));
         // 전망이 붙은 것 — 이름표와 값이 빈 줄로 벌어진다.
         // ⚠️ 국내 목표가에는 환산 줄이 없어야 한다. 이미 원화이므로 환산할 것이 없다
@@ -226,7 +226,7 @@ class RenderedOutputTest {
         cases.put("chart/caption-falling", ChartCaption.of("삼성전자", "KRW", fallingBars()));
         // 지수는 단위가 없다 — 「6,345.53 포인트」라고 적을 근거가 없으므로 숫자만 적는다
         cases.put("chart/caption-no-unit", ChartCaption.of("코스피", null, risingBars()));
-        cases.put("stock/empty", StockFormatter.format(List.of(), FX));
+        cases.put("stock/empty", PresentationFixtures.stocks(List.of(), FX));
         cases.put("stock/not-found", StockFormatter.notFound("없는종목 <b>"));
 
         // --- 코인 -----------------------------------------------------------

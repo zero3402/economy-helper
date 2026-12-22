@@ -55,7 +55,7 @@ class WeatherServiceTest {
         FakeClient kma = FakeClient.domesticOnly(WeatherSource.KMA);
         FakeClient accu = FakeClient.returning(WeatherSource.ACCU_WEATHER);
 
-        Optional<Weather> weather = service(accu, kma).forecast(SEOUL, today());
+        Optional<Weather> weather = service(accu, kma).forecast(SEOUL, today(), TODAY);
 
         assertThat(weather.orElseThrow().source())
                 .as("주입 순서가 아니라 ORDER가 순서를 정한다")
@@ -69,7 +69,7 @@ class WeatherServiceTest {
         FakeClient kma = FakeClient.domesticOnly(WeatherSource.KMA);
         FakeClient accu = FakeClient.returning(WeatherSource.ACCU_WEATHER);
 
-        Optional<Weather> weather = service(kma, accu).forecast(PARIS, today());
+        Optional<Weather> weather = service(kma, accu).forecast(PARIS, today(), TODAY);
 
         assertThat(weather.orElseThrow().source()).isEqualTo(WeatherSource.ACCU_WEATHER);
         assertThat(kma.calls)
@@ -83,7 +83,7 @@ class WeatherServiceTest {
         FakeClient kma = FakeClient.failing(WeatherSource.KMA);
         FakeClient accu = FakeClient.returning(WeatherSource.ACCU_WEATHER);
 
-        Optional<Weather> weather = service(kma, accu).forecast(SEOUL, today());
+        Optional<Weather> weather = service(kma, accu).forecast(SEOUL, today(), TODAY);
 
         assertThat(weather.orElseThrow().source()).isEqualTo(WeatherSource.ACCU_WEATHER);
         assertThat(kma.calls).hasValue(1);
@@ -95,7 +95,7 @@ class WeatherServiceTest {
         FakeClient primary = FakeClient.returning(WeatherSource.ACCU_WEATHER);
         FakeClient fallback = FakeClient.returning(WeatherSource.OPEN_METEO);
 
-        Optional<Weather> weather = service(primary, fallback).forecast(SEOUL, today());
+        Optional<Weather> weather = service(primary, fallback).forecast(SEOUL, today(), TODAY);
 
         assertThat(weather).isPresent();
         assertThat(weather.get().source()).isEqualTo(WeatherSource.ACCU_WEATHER);
@@ -108,7 +108,7 @@ class WeatherServiceTest {
         FakeClient primary = FakeClient.failing(WeatherSource.ACCU_WEATHER);
         FakeClient fallback = FakeClient.returning(WeatherSource.OPEN_METEO);
 
-        Optional<Weather> weather = service(primary, fallback).forecast(SEOUL, today());
+        Optional<Weather> weather = service(primary, fallback).forecast(SEOUL, today(), TODAY);
 
         assertThat(weather).isPresent();
         assertThat(weather.get().source())
@@ -124,7 +124,7 @@ class WeatherServiceTest {
         WeatherService service = service(
                 FakeClient.failing(WeatherSource.ACCU_WEATHER), FakeClient.failing(WeatherSource.OPEN_METEO));
 
-        assertThat(service.forecast(SEOUL, today())).isEmpty();
+        assertThat(service.forecast(SEOUL, today(), TODAY)).isEmpty();
     }
 
     @Test
@@ -136,7 +136,7 @@ class WeatherServiceTest {
         // Open-Meteo를 먼저 주입해도 AccuWeather가 1순위여야 한다
         WeatherService service = new WeatherService(List.of(fallback, primary), fixedClock(), TestWeather.noHourly());
 
-        assertThat(service.forecast(SEOUL, today()).orElseThrow().source())
+        assertThat(service.forecast(SEOUL, today(), TODAY).orElseThrow().source())
                 .isEqualTo(WeatherSource.ACCU_WEATHER);
         assertThat(fallback.calls).hasValue(0);
     }
@@ -149,7 +149,7 @@ class WeatherServiceTest {
         WeatherPeriod past = WeatherPeriod.of(TODAY, LocalDate.of(2025, 8, 19), null, 1);
 
         Optional<Weather> weather = new WeatherService(List.of(forecast, archive), fixedClock(), TestWeather.noHourly())
-                .forecast(SEOUL, past);
+                .forecast(SEOUL, past, TODAY);
 
         assertThat(weather.orElseThrow().source()).isEqualTo(WeatherSource.OPEN_METEO_ARCHIVE);
         assertThat(forecast.calls).as("예보 출처는 과거를 맡지 않는다").hasValue(0);
@@ -163,7 +163,7 @@ class WeatherServiceTest {
         FakeClient fallback = FakeClient.returning(WeatherSource.OPEN_METEO);
         WeatherPeriod week = WeatherPeriod.of(TODAY, null, null, 7);
 
-        Optional<Weather> weather = service(primary, fallback).forecast(SEOUL, week);
+        Optional<Weather> weather = service(primary, fallback).forecast(SEOUL, week, TODAY);
 
         assertThat(weather.orElseThrow().source()).isEqualTo(WeatherSource.OPEN_METEO);
         assertThat(primary.calls)
@@ -178,7 +178,7 @@ class WeatherServiceTest {
         WeatherService service = service(FakeClient.returning(WeatherSource.ACCU_WEATHER));
         WeatherPeriod past = WeatherPeriod.of(TODAY, LocalDate.of(2025, 8, 19), null, 1);
 
-        assertThat(service.forecast(SEOUL, past)).isEmpty();
+        assertThat(service.forecast(SEOUL, past, TODAY)).isEmpty();
     }
 
     @Test
@@ -212,7 +212,7 @@ class WeatherServiceTest {
         WeatherService service = new WeatherService(List.of(new FakeClient(WeatherSource.ACCU_WEATHER, false)),
                 fixedClock(), TestWeather.hourly(Map.of(day, List.of(spell))));
 
-        Optional<Weather> weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null));
+        Optional<Weather> weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null), TODAY);
 
         assertThat(weather).get().extracting(Weather::days).asInstanceOf(
                         org.assertj.core.api.InstanceOfAssertFactories.list(Weather.Daily.class))
@@ -238,7 +238,7 @@ class WeatherServiceTest {
                 List.of(new FakeClient(WeatherSource.ACCU_WEATHER, false)),
                 fixedClock(), TestWeather.hourly(Map.of(day, List.of(spell))));
 
-        Optional<Weather> weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null));
+        Optional<Weather> weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null), TODAY);
 
         assertThat(weather.orElseThrow().days()).singleElement().satisfies(each -> {
             assertThat(each.precipitationChance())
@@ -258,7 +258,7 @@ class WeatherServiceTest {
                 List.of(new FakeClient(WeatherSource.ACCU_WEATHER, false)),
                 fixedClock(), TestWeather.hourly(Map.of(day, List.of(spell))));
 
-        Weather weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null))
+        Weather weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null), TODAY)
                 .orElseThrow();
 
         assertThat(weather.source()).as("일별은 여전히 1순위 것이다")
@@ -279,7 +279,7 @@ class WeatherServiceTest {
                 List.of(new FakeClient(WeatherSource.ACCU_WEATHER, false)),
                 fixedClock(), TestWeather.hourly(Map.of(day.plusDays(1), List.of(spell))));
 
-        Weather weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null))
+        Weather weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null), TODAY)
                 .orElseThrow();
 
         assertThat(weather.precipitationSource())
@@ -327,7 +327,7 @@ class WeatherServiceTest {
         WeatherService service = new WeatherService(
                 List.of(forecaster, new FakeClient(WeatherSource.OPEN_METEO, false)), fixedClock(), hourly);
 
-        Weather weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null)).orElseThrow();
+        Weather weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null), TODAY).orElseThrow();
 
         assertThat(weather.precipitationSource()).isEqualTo(WeatherSource.OPEN_METEO);
         assertThat(weather.days()).singleElement().satisfies(each -> assertThat(each.halves()).isNotEmpty());
@@ -362,7 +362,7 @@ class WeatherServiceTest {
                 List.of(new FakeClient(WeatherSource.OPEN_METEO, false)),
                 fixedClock(), TestWeather.countingHourly(calls));
 
-        service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null));
+        service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null), TODAY);
 
         assertThat(calls).as("한 응답에 이미 들어 있던 것을 다시 묻지 않는다").hasValue(0);
     }
@@ -377,7 +377,7 @@ class WeatherServiceTest {
                 List.of(new FakeClient(WeatherSource.ACCU_WEATHER, false)),
                 fixedClock(), TestWeather.countingHourly(calls));
 
-        service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null));
+        service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null), TODAY);
 
         assertThat(calls).as("이쪽은 물어야 시각이 생긴다").hasValue(1);
     }
@@ -390,7 +390,7 @@ class WeatherServiceTest {
                 List.of(new FakeClient(WeatherSource.ACCU_WEATHER, false)),
                 fixedClock(), TestWeather.hourly(Map.of()));
 
-        Weather weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null))
+        Weather weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null), TODAY)
                 .orElseThrow();
 
         assertThat(weather.precipitationSource()).isNull();
@@ -403,7 +403,7 @@ class WeatherServiceTest {
         WeatherService service = new WeatherService(List.of(new FakeClient(WeatherSource.ACCU_WEATHER, false)),
                 fixedClock(), TestWeather.explodingHourly());
 
-        Optional<Weather> weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null));
+        Optional<Weather> weather = service.forecast(SEOUL, WeatherPeriod.of(day, null, null, null), TODAY);
 
         assertThat(weather).as("일별은 이미 손에 있다 — 여기서 죽으면 안 된다").isPresent();
         assertThat(weather.get().days()).singleElement()
@@ -419,7 +419,7 @@ class WeatherServiceTest {
         FakeClient cached = FakeClient.returning(WeatherSource.KMA);
         cached.answersAs = cachedAs;
 
-        Weather weather = service(cached).forecast(SEOUL, today()).orElseThrow();
+        Weather weather = service(cached).forecast(SEOUL, today(), TODAY).orElseThrow();
 
         assertThat(weather.place()).isEqualTo(SEOUL);
     }

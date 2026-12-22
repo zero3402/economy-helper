@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 규칙 테스트({@code MessageFormattingTest})와 골든 테스트({@code RenderedOutputTest})가 함께 쓰는 값.
@@ -49,6 +50,11 @@ final class PresentationFixtures {
     }
 
     // --- 증시 ---------------------------------------------------------------
+
+    /** 전망이 없는 증시 통. */
+    static String stocks(List<StockQuote> quotes, FxRate fx) {
+        return StockFormatter.format(quotes, fx, Map.of());
+    }
 
     static StockQuote krIndex(String name, String price) {
         return new StockQuote(name, new Price(new BigDecimal(price)), null,

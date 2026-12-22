@@ -267,25 +267,20 @@ public class KisTokenStore {
         }
     }
 
-    /** 만료를 따지지 않고 든 것을 그대로 — 버릴 때는 죽은 것의 발급 시각이 필요하다. */
+    /** 만료를 따지지 않고 Redis에 든 것을 그대로 — 버릴 때는 죽은 것의 발급 시각이 필요하다. 못 읽으면 {@code null}. */
     private Cached readAny() {
         try {
             return Cached.parse(redis.opsForValue().get(KEY));
         } catch (RuntimeException e) {
+            log.warn("[kis] 토큰 캐시(Redis) 조회 실패 — 메모리 사본으로 넘어갑니다: {}", e.toString());
             return null;
         }
     }
 
-    /** Redis에 든 것. 못 읽으면 {@code null} — 장애를 여기서 삼키고 메모리·발급으로 넘어간다. */
+    /** Redis에 든 것 중 아직 쓸 수 있는 것. 없거나 못 읽으면 {@code null} — 메모리·발급으로 넘어간다. */
     private Cached readShared(Instant now) {
-        try {
-            String stored = redis.opsForValue().get(KEY);
-            Cached parsed = Cached.parse(stored);
-            return parsed != null && parsed.usableAt(now) ? parsed : null;
-        } catch (RuntimeException e) {
-            log.warn("[kis] 토큰 캐시(Redis) 조회 실패 — 메모리 사본으로 넘어갑니다: {}", e.toString());
-            return null;
-        }
+        Cached shared = readAny();
+        return shared != null && shared.usableAt(now) ? shared : null;
     }
 
     private String issue() {

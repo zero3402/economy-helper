@@ -28,9 +28,9 @@ import io.saiden.economyhelper.config.EconomyHelperProperties.UsSymbol;
 import io.saiden.economyhelper.config.EconomyHelperProperties.Warmup;
 import io.saiden.economyhelper.config.EconomyHelperProperties.Weather;
 import io.saiden.economyhelper.config.EconomyHelperProperties.WeatherLocation;
-import io.saiden.economyhelper.config.EconomyHelperProperties.Weights;
 import io.saiden.economyhelper.config.EconomyHelperProperties;
 import io.saiden.economyhelper.news.domain.NewsSource;
+import io.saiden.economyhelper.news.domain.RankingWeights;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -97,18 +97,13 @@ public final class TestProperties {
 
         // ── ranking ──────────────────────────────────────────────────────────
 
-        public Builder weights(Weights weights) {
+        public Builder weights(RankingWeights weights) {
             ranking().weights = weights;
             return this;
         }
 
         public Builder recencyHalfLife(Duration recencyHalfLife) {
             ranking().recencyHalfLife = recencyHalfLife;
-            return this;
-        }
-
-        public Builder maxAge(Duration maxAge) {
-            ranking().maxAge = maxAge;
             return this;
         }
 
@@ -424,13 +419,12 @@ public final class TestProperties {
     // ── 묶음별 임시 보관함 — 레코드가 불변이라 조립 중에는 이쪽에 담는다 ──────────────
 
     private static final class RankingValues {
-        private Weights weights;
+        private RankingWeights weights;
         private Duration recencyHalfLife;
-        private Duration maxAge;
         private HackerNews hackerNews;
 
         private Ranking build() {
-            return new Ranking(weights, recencyHalfLife, maxAge, hackerNews);
+            return new Ranking(weights, recencyHalfLife, hackerNews);
         }
     }
 
