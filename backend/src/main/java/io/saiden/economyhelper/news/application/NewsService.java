@@ -111,7 +111,8 @@ public class NewsService {
         List<NewsSource> sources = List.of(NewsSource.values());
         // 최근 창 안의 발행분만 남긴다 — 묵은 기사로 자리를 채우지 않는다
         List<List<Article>> fetchedBySource = fetchEach(sources);
-        Map<NewsSource, Integer> feedSizes = PopularityScorer.feedSizes(fetchedBySource.stream().flatMap(List::stream).toList());
+        Map<NewsSource, Integer> feedSizes =
+                PopularityScorer.feedSizes(fetchedBySource.stream().flatMap(List::stream).toList());
         List<List<Article>> recentBySource = fetchedBySource.stream().map(articles -> recent(articles, now)).toList();
         // HN 반응은 전 매체 기사를 모아 **한 번에** 묻는다(rank()와 같다) — 매체마다 물으면 HN 호출이 매체 수만큼 나간다
         Map<String, Integer> buzz = buzzClient.buzzByLink(
@@ -132,6 +133,15 @@ public class NewsService {
                 .flatMap(List::stream)
                 .sorted(Comparator.comparingDouble(ScoredArticle::score).reversed())
                 .toList();
+        return pickByCategory(all);
+    }
+
+    /**
+     * 무리마다 할당량만큼 골라 다시 점수순으로 섞는다.
+     *
+     * @param all 전 매체의 관련 기사, 점수순. 두 매체에 실린 같은 기사가 두 번 있을 수 있다
+     */
+    private List<ScoredArticle> pickByCategory(List<ScoredArticle> all) {
         // ⚠️ 코인 섹션에 **한 사본이라도** 실렸으면 코인이다 — 중복 제거는 점수 높은 사본만 남기므로,
         //    남은 사본의 매체로 가르면 같은 기사가 날마다 코인·경제를 오가며 경제 자리를 먹는다
         Set<String> inCryptoSection = all.stream()

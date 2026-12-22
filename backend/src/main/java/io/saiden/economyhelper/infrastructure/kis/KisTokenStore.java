@@ -346,41 +346,45 @@ public class KisTokenStore {
                         "KIS 토큰 재발급이 " + blockedUntil + "까지 막혀 있습니다 — "
                                 + "6시간 안에는 같은 죽은 토큰이 돌아옵니다");
             }
-            Issued issued = request();
-            if (issued == null || issued.accessToken() == null || issued.accessToken().isBlank()) {
-                // 200이어도 토큰이 없으면 발급 실패다 — 여기서도 쉬어야 다음 호출이 또 POST하지 않는다
-                issueFailedUntil = clock.instant().plus(ISSUE_BACKOFF);
-                throw new IllegalStateException("KIS 토큰 응답에 접근토큰이 없습니다 (1분에 한 번만 발급됩니다)");
-            }
-            // 발급 시각은 응답을 받은 지금이다 — 락·간격 문을 기다리기 전의 시각을 쓰면 6시간 창이 그만큼 일찍 열린다
-            Instant now = clock.instant();
-            Cached fresh = new Cached(issued.accessToken(), expiryOf(issued, now), now);
-            // ⚠️ 만료가 **이미 지난** 토큰이 온다 — 죽은 토큰을 돌려줄 때의 모양이다(→ ADR-0001).
-            //    담으면 usableAt()이 즉시 거짓이 되어 **호출마다 발급을 시도**하고, 그건 1분 1회
-            //    제한을 우리가 어기는 길이다. 창을 세우고 던진다.
-            //    ⚠️ MARGIN(10분)이 아니라 '지났는가'로 잰다 — 5분 남은 토큰은 5분 동안 진짜로 쓸 수
-            //    있고, 그걸 죽었다고 하면 수명 끝에 걸린 정상 발급까지 막는다
-            if (!fresh.expiresAt().isAfter(now)) {
-                markReissueAfter(now.plus(SAME_TOKEN_WINDOW), now);
-                throw new IllegalStateException(
-                        "KIS가 이미 만료된 토큰을 줬습니다 (만료 " + fresh.expiresAt()
-                                + ") — 앞서 발급한 토큰이 죽었다는 뜻입니다. 6시간 뒤에 다시 받습니다");
-            }
-            memory = fresh;
-            // ⚠️ 살아는 있지만 MARGIN(10분) 안에 끝나는 토큰이면 usableAt()이 거짓이라, 쉬는 창이 없으면 다음 호출마다
-            //    다시 발급한다(1분 1회 제한과 알림톡). 1분을 쉬고, 그동안은 이 토큰을 만료까지 쓴다({@link #issue})
-            if (fresh.usableAt(now)) {
-                issueFailedUntil = Instant.EPOCH;
-            } else {
-                issueFailedUntil = now.plus(ISSUE_BACKOFF);
-                log.warn("[kis] 발급받은 토큰이 {}에 끝납니다 — 1분 뒤에 다시 받습니다", fresh.expiresAt());
-            }
-            writeShared(fresh, now);
-            log.info("[kis] 접근토큰을 발급했습니다 — 만료 {}", fresh.expiresAt());
-            return fresh.token();
+            return accept(request());
         } finally {
             releaseIssuingLock();
         }
+    }
+
+    /** 발급 응답을 검사해 담는다 — 못 쓸 답이면 다시 발급해도 되는 시각을 남기고 던진다. */
+    private String accept(Issued issued) {
+        if (issued == null || issued.accessToken() == null || issued.accessToken().isBlank()) {
+            // 200이어도 토큰이 없으면 발급 실패다 — 여기서도 쉬어야 다음 호출이 또 POST하지 않는다
+            issueFailedUntil = clock.instant().plus(ISSUE_BACKOFF);
+            throw new IllegalStateException("KIS 토큰 응답에 접근토큰이 없습니다 (1분에 한 번만 발급됩니다)");
+        }
+        // 발급 시각은 응답을 받은 지금이다 — 락·간격 문을 기다리기 전의 시각을 쓰면 6시간 창이 그만큼 일찍 열린다
+        Instant now = clock.instant();
+        Cached fresh = new Cached(issued.accessToken(), expiryOf(issued, now), now);
+        // ⚠️ 만료가 **이미 지난** 토큰이 온다 — 죽은 토큰을 돌려줄 때의 모양이다(→ ADR-0001).
+        //    담으면 usableAt()이 즉시 거짓이 되어 **호출마다 발급을 시도**하고, 그건 1분 1회
+        //    제한을 우리가 어기는 길이다. 창을 세우고 던진다.
+        //    ⚠️ MARGIN(10분)이 아니라 '지났는가'로 잰다 — 5분 남은 토큰은 5분 동안 진짜로 쓸 수
+        //    있고, 그걸 죽었다고 하면 수명 끝에 걸린 정상 발급까지 막는다
+        if (!fresh.expiresAt().isAfter(now)) {
+            markReissueAfter(now.plus(SAME_TOKEN_WINDOW), now);
+            throw new IllegalStateException(
+                    "KIS가 이미 만료된 토큰을 줬습니다 (만료 " + fresh.expiresAt()
+                            + ") — 앞서 발급한 토큰이 죽었다는 뜻입니다. 6시간 뒤에 다시 받습니다");
+        }
+        memory = fresh;
+        // ⚠️ 살아는 있지만 MARGIN(10분) 안에 끝나는 토큰이면 usableAt()이 거짓이라, 쉬는 창이 없으면 다음 호출마다
+        //    다시 발급한다(1분 1회 제한과 알림톡). 1분을 쉬고, 그동안은 이 토큰을 만료까지 쓴다({@link #issue})
+        if (fresh.usableAt(now)) {
+            issueFailedUntil = Instant.EPOCH;
+        } else {
+            issueFailedUntil = now.plus(ISSUE_BACKOFF);
+            log.warn("[kis] 발급받은 토큰이 {}에 끝납니다 — 1분 뒤에 다시 받습니다", fresh.expiresAt());
+        }
+        writeShared(fresh, now);
+        log.info("[kis] 접근토큰을 발급했습니다 — 만료 {}", fresh.expiresAt());
+        return fresh.token();
     }
 
     /**

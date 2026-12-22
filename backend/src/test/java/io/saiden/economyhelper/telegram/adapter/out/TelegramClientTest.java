@@ -145,10 +145,10 @@ class TelegramClientTest extends WireMockTest {
     void truncatesOverlongMessages() {
         String tooLong = "가".repeat(5000);
 
-        String truncated = TelegramClient.truncate(tooLong);
+        String truncated = HtmlTruncator.truncate(tooLong, 4096);
 
         assertThat(truncated).hasSize(4096).endsWith("…");
-        assertThat(TelegramClient.truncate("짧은 메시지")).isEqualTo("짧은 메시지");
+        assertThat(HtmlTruncator.truncate("짧은 메시지", 4096)).isEqualTo("짧은 메시지");
     }
 
     @Test
@@ -503,7 +503,7 @@ class TelegramClientTest extends WireMockTest {
     void truncationNeverBreaksTags() {
         // 상한 근처에서 <b>가 열린 채 끊기고, 그 뒤에 태그 조각이 남는 모양
         String longBody = "가".repeat(4090);
-        String truncated = TelegramClient.truncate("<b>" + longBody + "</b><a href=\"x\">링크</a>");
+        String truncated = HtmlTruncator.truncate("<b>" + longBody + "</b><a href=\"x\">링크</a>", 4096);
 
         assertThat(truncated).endsWith("…</b>");
         assertThat(count(truncated, "<b>")).as("여는 태그와 닫는 태그 수가 맞아야 한다")
@@ -520,7 +520,7 @@ class TelegramClientTest extends WireMockTest {
         String newsShaped = "<a href=\"https://example.com/a\"><b>제목</b></a>\n\n<blockquote>"
                 + "가".repeat(5000);
 
-        String truncated = TelegramClient.truncate(newsShaped);
+        String truncated = HtmlTruncator.truncate(newsShaped, 4096);
 
         assertThat(truncated.length()).isLessThanOrEqualTo(4096);
         assertThat(truncated).endsWith("</blockquote>");
@@ -532,7 +532,7 @@ class TelegramClientTest extends WireMockTest {
         // 🔴(U+1F534)가 자를 경계에 놓이게 만든다. 쪼개면 깨진 문자가 나간다
         String body = "가".repeat(4094) + "🔴" + "나".repeat(100);
 
-        String truncated = TelegramClient.truncate(body);
+        String truncated = HtmlTruncator.truncate(body, 4096);
 
         assertThat(truncated.length()).isLessThanOrEqualTo(4096);
         // 고아 서로게이트가 하나도 남지 않았는가 — 쌍을 이루지 못한 하이 서로게이트를 찾는다

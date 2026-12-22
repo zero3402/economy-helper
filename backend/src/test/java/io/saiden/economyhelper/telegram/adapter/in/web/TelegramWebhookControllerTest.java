@@ -83,8 +83,8 @@ class TelegramWebhookControllerTest {
                 return updateId == null || seen.add(updateId);
             }
         };
-        var controller = new TelegramWebhookController(facade(Optional.empty()), crypto(Optional.empty()),
-                fx(Optional.empty()), stock(Optional.empty()), weather(), client, SAME_THREAD, memory,
+        var controller = new TelegramWebhookController(new CommandReplies(facade(Optional.empty()), crypto(Optional.empty()),
+                fx(Optional.empty()), stock(Optional.empty()), weather()), client, SAME_THREAD, memory,
                 webhook("", "", ""));
         Message help = new Message(new Chat(1), "/help", MESSAGE_ID, null);
 
@@ -818,8 +818,8 @@ class TelegramWebhookControllerTest {
         // 다 밟는다
         for (WeatherFacade.Lookup.Reason reason : WeatherFacade.Lookup.Reason.values()) {
             RecordingTelegram client = new RecordingTelegram();
-            new TelegramWebhookController(facade(Optional.empty()), crypto(Optional.empty()),
-                    fx(Optional.empty()), stock(Optional.empty()), weather(reason), client,
+            new TelegramWebhookController(new CommandReplies(facade(Optional.empty()), crypto(Optional.empty()),
+                    fx(Optional.empty()), stock(Optional.empty()), weather(reason)), client,
                     SAME_THREAD, new ProcessedUpdates(null), webhook("", "", ""))
                     .onUpdate(null, update(1, "/weather 성남"));
 
@@ -857,8 +857,8 @@ class TelegramWebhookControllerTest {
             }
         };
 
-        new TelegramWebhookController(exploding, crypto(Optional.empty()), fx(Optional.empty()),
-                stock(Optional.empty()), weather(), client, SAME_THREAD, new ProcessedUpdates(null),
+        new TelegramWebhookController(new CommandReplies(exploding, crypto(Optional.empty()), fx(Optional.empty()),
+                stock(Optional.empty()), weather()), client, SAME_THREAD, new ProcessedUpdates(null),
                 webhook("", "", ""))
                 .onUpdate(null, update(1, "/news 금리"));
 
@@ -892,8 +892,8 @@ class TelegramWebhookControllerTest {
                                                                FxService fxService,
                                                                StockService stockService,
                                                                TelegramClient telegramClient) {
-        return new TelegramWebhookController(
-                newsFacade, cryptoService, fxService, stockService, weather(), telegramClient,
+        return new TelegramWebhookController(new CommandReplies(
+                newsFacade, cryptoService, fxService, stockService, weather()), telegramClient,
                 SAME_THREAD, new ProcessedUpdates(null), webhook("", "", ""));
     }
 
@@ -935,9 +935,9 @@ class TelegramWebhookControllerTest {
 
     private static TelegramWebhookController guarded(
             String secret, String allowedChatId, String searchTopicId, TelegramClient client) {
-        return new TelegramWebhookController(
+        return new TelegramWebhookController(new CommandReplies(
                 facade(Optional.of(item("유가 상승"))), crypto(Optional.empty()), fx(Optional.empty()),
-                stock(Optional.empty()), weather(), client, SAME_THREAD, new ProcessedUpdates(null),
+                stock(Optional.empty()), weather()), client, SAME_THREAD, new ProcessedUpdates(null),
                 webhook(secret, allowedChatId, searchTopicId));
     }
 

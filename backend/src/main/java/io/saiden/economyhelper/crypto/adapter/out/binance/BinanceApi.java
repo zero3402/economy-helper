@@ -60,6 +60,17 @@ public class BinanceApi implements BinanceClient {
 
     private static final Logger log = LoggerFactory.getLogger(BinanceApi.class);
 
+    /** IP 자동 밴. 2분~3일이고 <b>밴 중의 호출이 그것을 연장한다</b> — 물러서는 것만이 답이다. */
+    private static final int IP_BANNED = 418;
+
+    /** 밴 직전 경고. 여기서 물러서지 않으면 {@link #IP_BANNED}가 된다. */
+    private static final int TOO_MANY_REQUESTS = 429;
+
+    /** 지역 차단. 호스트를 바꿔 볼 값이 있는 <b>유일한</b> 실패다. */
+    private static final int REGION_BLOCKED = 451;
+
+    private static final ObjectMapper ERROR_READER = new ObjectMapper();
+
     private final RestClient restClient;
     private final BinanceBanGate banGate;
 
@@ -184,8 +195,6 @@ public class BinanceApi implements BinanceClient {
     @JsonIgnoreProperties(ignoreUnknown = true)
     record ErrorBody(Integer code, String msg) {}
 
-    private static final ObjectMapper ERROR_READER = new ObjectMapper();
-
     private static boolean isUnknownSymbol(RuntimeException e) {
         if (statusOf(e) != BAD_REQUEST) {
             return false;
@@ -198,15 +207,6 @@ public class BinanceApi implements BinanceClient {
             return false;
         }
     }
-
-    /** IP 자동 밴. 2분~3일이고 <b>밴 중의 호출이 그것을 연장한다</b> — 물러서는 것만이 답이다. */
-    private static final int IP_BANNED = 418;
-
-    /** 밴 직전 경고. 여기서 물러서지 않으면 {@link #IP_BANNED}가 된다. */
-    private static final int TOO_MANY_REQUESTS = 429;
-
-    /** 지역 차단. 호스트를 바꿔 볼 값이 있는 <b>유일한</b> 실패다. */
-    private static final int REGION_BLOCKED = 451;
 
     /** @return HTTP 상태. HTTP 실패가 아니면 {@code 0} */
     private static int statusOf(RuntimeException e) {

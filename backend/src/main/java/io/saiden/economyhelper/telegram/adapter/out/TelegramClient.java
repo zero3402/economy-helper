@@ -7,19 +7,13 @@ import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import io.saiden.economyhelper.config.EconomyHelperProperties.Telegram;
 import io.saiden.economyhelper.config.EconomyHelperProperties;
-import io.saiden.economyhelper.shared.support.Chars;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.UnknownHostException;
 import java.net.http.HttpConnectTimeoutException;
 import java.time.Duration;
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.UnaryOperator;
 import javax.net.ssl.SSLHandshakeException;
 import org.slf4j.Logger;
@@ -76,29 +70,11 @@ public class TelegramClient {
      */
     private static final Duration MAX_RETRY_AFTER = Duration.ofSeconds(30);
 
-    /** 닫아 줄 태그 — {@link #closeOpenTags}. 우리가 쓰는 텔레그램 HTML 태그뿐이다. */
-    private static final Set<String> CLOSABLE_TAGS = Set.of("b", "i", "code", "pre", "a", "blockquote");
-
     private final RestClient restClient;
     private final String botToken;
     private final String defaultChatId;
     private final Integer noticeTopicId;
-
-    /**
-     * 같은 방에 연달아 보낼 때 <b>발송 시작 사이</b>의 최소 간격.
-     *
-     * <p>텔레그램은 같은 채팅방에 <b>초당 한 통</b>을 권고한다. 붙여 쏘면 429와
-     * {@code retry_after}를 맞을 수 있는데, 간격을 지키는 편이 재시도에 기대는 것보다 단순하고 확실하다.
-     *
-     * <p>⚠️ <b>「통 사이에 1초를 잔다」가 아니다.</b> 그러면 앞 통의 HTTP(실측 764ms)와 <b>합산</b>돼
-     * 브리핑 한 번이 (통 수 − 1) × 그 HTTP 시간만큼 더 잔다(통 수는 ADR-0015). 방마다 「마지막 발송
-     * 시작 + 간격」을 기억해 <b>남은 만큼만</b> 기다리고, 부르는 쪽은 쉴 필요가 없다.
-     *
-     * <p>{@code KisThrottle}과 같은 모양(공평한 락 + {@code nextAllowed})이되 <b>방마다 하나</b>다 —
-     * 권고가 방 단위라서다. 다른 방으로 가는 통은 서로 기다리지 않는다.
-     */
-    private final long intervalNanos;
-    private final ConcurrentHashMap<String, ChatGate> gates = new ConcurrentHashMap<>();
+    private final ChatPacer pacer;
 
     /** {@code getMe}가 실패한 뒤 다시 묻기까지 — 명령마다 이름을 묻느라 답이 한 왕복씩 늦지 않게. */
     private static final Duration USERNAME_RETRY = Duration.ofMinutes(1);
@@ -126,79 +102,7 @@ public class TelegramClient {
         this.botToken = telegram.botToken();
         this.defaultChatId = telegram.chatId();
         this.noticeTopicId = topicId(telegram.noticeTopicId());
-        this.intervalNanos = Math.max(0, telegram.minInterval().toNanos());
-    }
-
-    /** 그 방의 앞 통과 간격이 벌어질 때까지 기다린다 — 실제 HTTP 호출 직전에 부른다. */
-    private void pace(String chatId) {
-        if (intervalNanos == 0) {
-            return;
-        }
-        gate(chatId).pace(intervalNanos);
-    }
-
-    private ChatGate gate(String chatId) {
-        return gates.computeIfAbsent(chatId == null ? "" : chatId, key -> new ChatGate());
-    }
-
-    /**
-     * 429의 {@code retry_after}를 <b>그 방의 문에 건다</b> — 다시 보내는 통도, 그 사이 같은 방으로 가려던
-     * 다른 통도 그 시각까지 기다리고, 다시 보낸 통이 새 「마지막 발송 시작」이 된다.
-     *
-     * <p>문을 거치지 않고 자고 나서 보내면 다시 보낸 통이 간격 장부에 안 남아, 바로 다음 통이
-     * 그 뒤에 붙어 나가 429를 또 맞는다. 방이 없는 호출({@code getMe}·{@code getChat})이나 간격을
-     * 끈 설정에서는 문이 없으므로 그냥 잔다.
-     */
-    private void waitOut(String chatId, Duration retryAfter) {
-        if (chatId == null || intervalNanos == 0) {
-            sleep(retryAfter);
-            return;
-        }
-        ChatGate gate = gate(chatId);
-        gate.holdFor(retryAfter.toNanos());
-        gate.pace(intervalNanos);
-    }
-
-    /**
-     * 방 하나의 문. {@code synchronized}가 아닌 이유는 가상 스레드다 — 그 안에서 자면 캐리어가 핀 된다.
-     * <b>HTTP 호출 동안 잡고 있지 않는다</b> — 간격만 지키면 되고, 같은 방의 다른 답을 줄 세울 이유는 없다.
-     */
-    private static final class ChatGate {
-        private final ReentrantLock lock = new ReentrantLock(true);
-        private long nextAllowed = System.nanoTime();
-
-        void pace(long intervalNanos) {
-            lock.lock();
-            try {
-                long waitNanos = nextAllowed - System.nanoTime();
-                if (waitNanos > 0) {
-                    Thread.sleep(Duration.ofNanos(waitNanos));
-                }
-                nextAllowed = System.nanoTime() + intervalNanos;
-            } catch (InterruptedException e) {
-                // 인터럽트는 삼키지 않고 플래그를 되살린다 — 종료 신호가 무시되면 컨테이너가 강제 종료된다.
-                // ⚠️ 그리고 **던진다.** 정상 반환하면 종료 중 남은 통이 간격 없이 연달아 나가
-                //    429를 우리가 만든다 — KisThrottle이 Congested를 던지는 것과 같은 자리다
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("텔레그램 발송 간격을 기다리다 중단됐습니다");
-            } finally {
-                lock.unlock();
-            }
-        }
-
-        /** 지금부터 {@code waitNanos} 동안 이 방의 문을 닫는다 — 이미 더 늦게 열릴 예정이면 그대로 둔다. */
-        void holdFor(long waitNanos) {
-            lock.lock();
-            try {
-                long until = System.nanoTime() + waitNanos;
-                // nanoTime은 뺄셈으로만 견준다 — 값 자체는 넘칠 수 있다
-                if (until - nextAllowed > 0) {
-                    nextAllowed = until;
-                }
-            } finally {
-                lock.unlock();
-            }
-        }
+        this.pacer = new ChatPacer(telegram.minInterval());
     }
 
     /**
@@ -249,8 +153,8 @@ public class TelegramClient {
     @Retry(name = "telegram")
     @CircuitBreaker(name = "telegram")
     public void send(String chatId, Integer topicId, Integer replyTo, String text, boolean preview) {
-        pace(chatId);
-        call("sendMessage", chatId, new SendMessage(chatId, topicId, truncate(text), "HTML", !preview,
+        pacer.pace(chatId);
+        call("sendMessage", chatId, new SendMessage(chatId, topicId, HtmlTruncator.truncate(text, MAX_MESSAGE_LENGTH), "HTML", !preview,
                 replyTo, replyTo == null ? null : true), SendAck.class);
     }
 
@@ -287,7 +191,7 @@ public class TelegramClient {
             // 그릴 것이 없었다는 뜻이다. 빈 사진을 보내는 것보다 안 보내는 것이 맞다
             return;
         }
-        pace(chatId);
+        pacer.pace(chatId);
         MultiValueMap<String, Object> parts =
                 new LinkedMultiValueMap<>();
         parts.add("chat_id", chatId);
@@ -296,7 +200,7 @@ public class TelegramClient {
         if (topicId != null) {
             parts.add("message_thread_id", topicId);
         }
-        parts.add("caption", truncate(caption, MAX_CAPTION_LENGTH));
+        parts.add("caption", HtmlTruncator.truncate(caption, MAX_CAPTION_LENGTH));
         parts.add("parse_mode", "HTML");
         if (replyTo != null) {
             parts.add("reply_to_message_id", replyTo);
@@ -400,20 +304,8 @@ public class TelegramClient {
                 throw e;
             }
             log.info("[telegram] {} 429 — {}초 뒤 한 번 더 보냅니다", method, e.retryAfter().toSeconds());
-            waitOut(chatId, e.retryAfter());
+            pacer.waitOut(chatId, e.retryAfter());
             return exchangeOnce(method, responseType, body);
-        }
-    }
-
-    /**
-     * 텔레그램이 「N초 뒤에」라고 한 것을 지킨다 — 인터럽트는 {@link ChatGate#pace}처럼 되살려 던진다.
-     */
-    private static void sleep(Duration wait) {
-        try {
-            Thread.sleep(wait);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("텔레그램 429 대기 중 중단됐습니다");
         }
     }
 
@@ -592,94 +484,6 @@ public class TelegramClient {
         TelegramException(String message, Throwable cause) {
             super(message, cause);
         }
-    }
-
-    /**
-     * 상한을 넘기면 잘라 보낸다 — 전부 실패하는 것보다 일부라도 가는 게 낫다.
-     *
-     * <p><b>HTML 모드에서는 자르는 위치가 위험하다.</b> 태그 한가운데나 열린 태그 상태로
-     * 끊기면 텔레그램이 "can't parse entities"로 <b>메시지 전체를 거절한다</b> —
-     * 일부라도 보내려던 것이 도리어 전부를 잃는다.
-     */
-    static String truncate(String text) {
-        return truncate(text, MAX_MESSAGE_LENGTH);
-    }
-
-    /** 상한을 받아 자른다 — <b>메시지와 caption의 상한이 다르다</b>({@link #MAX_CAPTION_LENGTH}). */
-    static String truncate(String text, int limit) {
-        if (text == null || text.length() <= limit) {
-            return text;
-        }
-        log.warn("메시지가 {}자로 상한({})을 넘어 잘라 보냅니다", text.length(), limit);
-
-        // ⚠️ 닫는 태그까지 예산에 넣는다 — 닫는 태그가 상한을 넘기면 400으로 통째로 거절된다.
-        //    자를 위치에 따라 닫을 태그가 달라지므로, 넘치면 그만큼 더 줄여 다시 맞춘다.
-        int budget = limit - 1;
-        while (budget > 0) {
-            // 생략 표시는 닫는 태그 앞에 넣는다 — 뒤에 붙이면 서식 밖으로 튀어나온다
-            String candidate = closeOpenTags(cutAt(text, budget) + "…");
-            if (candidate.length() <= limit) {
-                return candidate;
-            }
-            budget -= Math.max(1, candidate.length() - limit);
-        }
-        return "…";
-    }
-
-    /**
-     * 안전한 자리에서 자른다 — <b>태그·엔티티·서로게이트 쌍을 쪼개지 않는다.</b>
-     *
-     * <p>셋 다 쪼개지면 텔레그램이 {@code can't parse entities}로 메시지를 통째로 거절하거나
-     * 깨진 문자가 나간다. 서로게이트가 실제로 걸리는 이유는 등락률 이모지(🔴/🔵)가
-     * 보조 평면 문자이고 그게 긴 통 안에 들어 있기 때문이다.
-     */
-    private static String cutAt(String text, int budget) {
-        int end = Math.min(budget, text.length());
-        if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) {
-            end--;
-        }
-        String cut = text.substring(0, end);
-
-        // 태그 한가운데서 끊겼으면 그 조각을 버린다
-        int lastOpen = cut.lastIndexOf('<');
-        if (lastOpen > cut.lastIndexOf('>')) {
-            cut = cut.substring(0, lastOpen);
-        }
-        // 엔티티 한가운데서 끊겼으면(&am) 그 조각도 버린다 — '&'만 남는 것도 거절 사유다
-        int lastAmp = cut.lastIndexOf('&');
-        if (lastAmp > cut.lastIndexOf(';')) {
-            cut = cut.substring(0, lastAmp);
-        }
-        return cut;
-    }
-
-    /** 열린 채 남은 태그를 닫는다. 여는 순서의 역순으로 닫아야 중첩이 맞는다. */
-    private static String closeOpenTags(String html) {
-        Deque<String> open = new ArrayDeque<>();
-        for (int at = html.indexOf('<'); at >= 0; at = html.indexOf('<', at + 1)) {
-            boolean closing = at + 1 < html.length() && html.charAt(at + 1) == '/';
-            int nameStart = closing ? at + 2 : at + 1;
-            int nameEnd = Chars.skipWhile(html, nameStart, TelegramClient::isWordChar);
-            String name = html.substring(nameStart, nameEnd);
-            if (!CLOSABLE_TAGS.contains(name) || html.indexOf('>', nameEnd) < 0) {
-                continue;
-            }
-            if (!closing) {
-                open.push(name);
-            } else if (!open.isEmpty() && open.peek().equals(name)) {
-                open.pop();
-            }
-        }
-        StringBuilder closed = new StringBuilder(html);
-        while (!open.isEmpty()) {
-            closed.append("</").append(open.pop()).append(">");
-        }
-        return closed.toString();
-    }
-
-    /** 태그 이름 글자 — 이름이 여기서 끝나야 {@code <br>}이 {@code <b>}로 읽히지 않는다. */
-    private static boolean isWordChar(int c) {
-        return Chars.isAsciiLetter(c) || Chars.isAsciiDigit(c) || c == '_';
     }
 
     /**

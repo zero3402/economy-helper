@@ -314,70 +314,52 @@ public class CryptoService {
                 .flatMap(quote -> BinanceSymbol.of(quote.market())
                         .map(symbol -> Map.entry(quote.market(), symbol)).stream())
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-        if (symbolByMarket.isEmpty()) {
-            // 원화 마켓이 아니어서 심볼을 유도할 수 없는 것들뿐이다 — 부를 것이 없다
-            return quotes.stream().map(quote -> withBinanceState(quote, Quote.NOT_LISTED)).toList();
-        }
+        Map<String, Quote> stateBySymbol = binanceStates(symbolByMarket.values().stream().sorted().toList());
+        return quotes.stream().map(quote -> {
+            // 심볼을 유도할 수 없거나(원화 마켓이 아니다) 바이낸스가 값을 안 준 것은 미상장이다
+            String symbol = symbolByMarket.get(quote.market());
+            Quote binance = symbol == null ? Quote.NOT_LISTED : stateBySymbol.getOrDefault(symbol, Quote.NOT_LISTED);
+            return new CryptoQuote(quote.name(), quote.market(), quote.at(), quote.upbit(), binance);
+        }).toList();
+    }
 
-        List<String> symbols = symbolByMarket.values().stream().sorted().toList();
-        Map<String, BinancePrice> priceBySymbol;
+    /** 심볼마다 바이낸스 상태 — 답에 없는 심볼은 빠진다(부르는 쪽이 미상장으로 적는다). */
+    private Map<String, Quote> binanceStates(List<String> symbols) {
+        if (symbols.isEmpty()) {
+            return Map.of();
+        }
         try {
-            priceBySymbol = binance.prices(symbols).stream()
-                    .collect(Collectors.toMap(BinancePrice::symbol, Function.identity()));
+            return binance.prices(symbols).stream()
+                    .collect(Collectors.toMap(BinancePrice::symbol, CryptoService::binanceQuote));
         } catch (BinanceClient.Banned banned) {
             // 밴 중이라 호출 자체가 없었다. 배치 경로(브리핑)도 화면에 그렇게 적어야
             // 사용자가 「왜 코인 표만 반쪽인가」를 묻지 않는다
             log.warn("[crypto] 바이낸스 밴 중이라 부르지 않았습니다 — {}까지, 업비트 시세만 내보냅니다",
                     banned.until());
-            return allBinance(quotes, symbolByMarket, Quote.banned(banned.until()));
+            return each(symbols, symbol -> Quote.banned(banned.until()));
         } catch (BinanceClient.UnknownSymbol unknown) {
             // ⚠️ 미상장 심볼이 하나라도 끼면 바이낸스가 배치 전체를 400으로 거절한다 — 「조회 실패」로 적으면
             //    상장된 코인까지 실패로 찍히고 김치 프리미엄이 사라진다. 단건이면 그 코인이 미상장이고,
             //    여럿이면 하나씩 다시 물어 없는 것만 미상장으로 적는다(이 갈래에서만 호출이 늘어난다).
             //    ⚠️ 겹쳐 묻지 않는다 — 차례로 물어야 첫 418이 닫은 밴 문(BinanceApi)을 다음 것이 본다.
             //    겹치면 모두가 문을 지난 뒤에 418이 와서 밴 중에 N번을 부른다
-            if (symbols.size() == 1) {
-                return allBinance(quotes, symbolByMarket, Quote.NOT_LISTED);
-            }
-            Map<String, Quote> bySymbol = symbols.stream()
-                    .collect(Collectors.toMap(Function.identity(), this::binancePrice));
-            return quotes.stream().map(quote -> {
-                String symbol = symbolByMarket.get(quote.market());
-                return withBinanceState(quote, symbol == null ? Quote.NOT_LISTED : bySymbol.get(symbol));
-            }).toList();
+            return each(symbols, symbols.size() == 1 ? symbol -> Quote.NOT_LISTED : this::binancePrice);
         } catch (RuntimeException e) {
             // 어느 심볼을 물었는지 함께 남긴다 — 배치라서 한 줄이 여럿을 대표하고,
             // 심볼이 없으면 "무엇이 빠졌는지"를 로그만 보고는 알 수 없다
             log.warn("[crypto] 바이낸스 조회 실패 {} — 업비트 시세만 내보냅니다: {}",
                     symbols, FailureReason.of(e));
-            return allBinance(quotes, symbolByMarket, Quote.FAILED);
+            return each(symbols, symbol -> Quote.FAILED);
         }
+    }
 
-        return quotes.stream().map(quote -> {
-            String symbol = symbolByMarket.get(quote.market());
-            BinancePrice price = symbol == null ? null : priceBySymbol.get(symbol);
-            return withBinanceState(quote, price == null
-                    ? Quote.NOT_LISTED
-                    : binanceQuote(price));
-        }).toList();
+    private static Map<String, Quote> each(List<String> symbols, Function<String, Quote> state) {
+        return symbols.stream().collect(Collectors.toMap(Function.identity(), state));
     }
 
     /** 하나짜리 — 목록 판을 그대로 쓴다. 한 건이 들어가면 반드시 한 건이 나온다. */
     private CryptoQuote withBinance(CryptoQuote quote) {
         return withBinance(List.of(quote)).getFirst();
-    }
-
-    private static CryptoQuote withBinanceState(CryptoQuote quote, Quote binance) {
-        return new CryptoQuote(quote.name(), quote.market(), quote.at(), quote.upbit(), binance);
-    }
-
-    /** 배치 조회가 통째로 안 됐을 때 — 바이낸스 심볼이 있는 코인은 {@code ifListed}, 없는 코인은 미상장. */
-    private static List<CryptoQuote> allBinance(List<CryptoQuote> quotes, Map<String, String> symbolByMarket,
-                                                Quote ifListed) {
-        return quotes.stream()
-                .map(quote -> withBinanceState(quote,
-                        symbolByMarket.containsKey(quote.market()) ? ifListed : Quote.NOT_LISTED))
-                .toList();
     }
 
     private static Map<String, UpbitMarket> byCode(List<UpbitMarket> markets) {

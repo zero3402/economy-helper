@@ -102,7 +102,7 @@ public class StockService {
      * 열네 번이고, KIS는 한 호출로 {@code output2}를 통째로 준다. 그래서 SPI 목록이 아니라
      * 그 하나를 직접 든다 — 이름 검색에 공공데이터포털을 직접 드는 것과 같은 자리다.
      */
-    private final StockDailyBarClient kisSeries;
+    private final StockDailyBarClient dailyBars;
 
     /**
      * @param names    이름으로 찾는 <b>둘째</b> 길 — 공공데이터포털(주식·ETF, 전일 종가). 한국투자증권에
@@ -113,7 +113,7 @@ public class StockService {
     public StockService(List<DomesticStockClient> domestic, List<UsStockClient> us,
                         StockNameSearch names, StockListings listings, StockQueryResolver resolver,
                         DomesticOutlookClient outlooks, UsOutlookClient usOutlooks,
-                        UsDividendClient dividends, StockDailyBarClient kisSeries) {
+                        UsDividendClient dividends, StockDailyBarClient dailyBars) {
         // 순서는 여기서 정한다 — 주입 순서에 딸려 가면 클래스 이름을 바꾸다 뒤집힌다
         this.domestic = Failover.order(domestic, DOMESTIC_ORDER, StockClient::source);
         this.us = Failover.order(us, US_ORDER, StockClient::source);
@@ -134,7 +134,7 @@ public class StockService {
         this.outlooks = outlooks;
         this.usOutlooks = usOutlooks;
         this.dividends = dividends;
-        this.kisSeries = kisSeries;
+        this.dailyBars = dailyBars;
     }
 
     /**
@@ -370,11 +370,11 @@ public class StockService {
      */
     public List<DailyBar> dailyBarsOf(Series series) {
         return switch (series.kind()) {
-            case DOMESTIC_STOCK -> kisSeries.dailyBars(series.key());
-            case DOMESTIC_INDEX -> kisSeries.dailyBarsOfIndex(series.key());
+            case DOMESTIC_STOCK -> dailyBars.dailyBars(series.key());
+            case DOMESTIC_INDEX -> dailyBars.dailyBarsOfIndex(series.key());
             // 지수와 종목이 다른 엔드포인트다 — 한 경로로 덮었다가 PATH에서 물렸다
             // (KisUsQuotes.usStockSeries에 실측이 적혀 있다). 갈라내는 것은 그쪽이 한다
-            case US -> kisSeries.dailyBarsOfUs(series.key());
+            case US -> dailyBars.dailyBarsOfUs(series.key());
         };
     }
 

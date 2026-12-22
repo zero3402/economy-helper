@@ -87,6 +87,25 @@ public class RelevanceScorer implements RelevanceJudge {
             %s
             """;
 
+    private static final String SELF = "T(io.saiden.economyhelper.news.adapter.out.llm.RelevanceScorer)";
+
+    /** 재테크 관련도의 캐시 키 — {@link #fingerprintOf}. */
+    static final String KEY = "'finance|' + " + SELF + ".fingerprintOf(#candidates)";
+
+    /** 검색 관련도의 캐시 키 — 접은 검색어({@link #foldedQuery}) + {@link #fingerprintOf}. */
+    static final String SEARCH_KEY = "'search|' + " + SELF + ".foldedQuery(#query) + '|' + "
+            + SELF + ".fingerprintOf(#candidates)";
+
+    /**
+     * 캐시하지 않는 조건 — 빈 답과 <b>대체값</b>.
+     *
+     * <p>⚠️ 대체값({@link #passAll})을 담으면 Gemini가 한 번 막힌 대가가 <b>7일</b>이 된다 — 그동안 그 검색어·그
+     * 후보 묶음은 관련도 검사 없이 전부 통과한다. 다음 호출이 다시 물어야 한다({@code TranslationService}가
+     * 번역 실패를 안 담는 것과 같은 규칙이다).
+     */
+    static final String UNLESS = "#result.isEmpty() or #result instanceof "
+            + "T(io.saiden.economyhelper.news.adapter.out.llm.RelevanceScorer$PassAll)";
+
     private final GeminiApi api;
     private final ObjectMapper objectMapper;
 
@@ -180,15 +199,6 @@ public class RelevanceScorer implements RelevanceJudge {
         return byLink;
     }
 
-    private static final String SELF = "T(io.saiden.economyhelper.news.adapter.out.llm.RelevanceScorer)";
-
-    /** 재테크 관련도의 캐시 키 — {@link #fingerprintOf}. */
-    static final String KEY = "'finance|' + " + SELF + ".fingerprintOf(#candidates)";
-
-    /** 검색 관련도의 캐시 키 — 접은 검색어({@link #foldedQuery}) + {@link #fingerprintOf}. */
-    static final String SEARCH_KEY = "'search|' + " + SELF + ".foldedQuery(#query) + '|' + "
-            + SELF + ".fingerprintOf(#candidates)";
-
     /**
      * 후보 묶음의 지문 — <b>링크와 제목</b>을 순서대로 넣는다.
      *
@@ -212,16 +222,6 @@ public class RelevanceScorer implements RelevanceJudge {
     public static String foldedQuery(String query) {
         return Chars.collapseSpaces(query.toLowerCase(Locale.ROOT));
     }
-
-    /**
-     * 캐시하지 않는 조건 — 빈 답과 <b>대체값</b>.
-     *
-     * <p>⚠️ 대체값({@link #passAll})을 담으면 Gemini가 한 번 막힌 대가가 <b>7일</b>이 된다 — 그동안 그 검색어·그
-     * 후보 묶음은 관련도 검사 없이 전부 통과한다. 다음 호출이 다시 물어야 한다({@code TranslationService}가
-     * 번역 실패를 안 담는 것과 같은 규칙이다).
-     */
-    static final String UNLESS = "#result.isEmpty() or #result instanceof "
-            + "T(io.saiden.economyhelper.news.adapter.out.llm.RelevanceScorer$PassAll)";
 
     /** 대체값임을 타입으로 표시한다 — 값만 봐서는 LLM이 전부 1.0을 준 것과 구별되지 않는다. */
     static final class PassAll extends HashMap<String, Double> {
