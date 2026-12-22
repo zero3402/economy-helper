@@ -197,7 +197,7 @@ public class CryptoService {
             return new UpbitSide(null, Quote.NOT_LISTED, null);
         }
         try {
-            return upbit.tickers(List.of(listed.market())).stream().findFirst()
+            return tickersOf(List.of(listed.market())).stream().findFirst()
                     .map(ticker -> new UpbitSide(listed,
                             Quote.of(ticker.tradePrice(), ticker.change()), ticker.tradedAt()))
                     .orElseGet(() -> new UpbitSide(listed, Quote.FAILED, null));

@@ -69,6 +69,13 @@ class FailureReasonTest {
     }
 
     @Test
+    @DisplayName("429는 어느 출처에나 온다 — Gemini의 한도 초과를 바이낸스 IP 밴 경고로 적지 않는다")
+    void doesNotWarnOfAnIpBanOnAPlain429() {
+        assertThat(FailureReason.of(HttpClientErrorException.create(
+                HttpStatus.TOO_MANY_REQUESTS, "", null, null, null))).isEqualTo("HTTP 429 한도 초과");
+    }
+
+    @Test
     @DisplayName("감싸여 온 것은 한 겹 벗겨 본다 — 폴백이 다시 던지는 자리가 있다")
     void unwrapsOneLayer() {
         assertThat(FailureReason.of(new IllegalStateException("겉",

@@ -1164,6 +1164,21 @@ class KisStockApiTest extends WireMockTest {
     }
 
     @Test
+    @DisplayName("주간거래 봉을 빼도 차트는 열나흘이다 — 열넷으로 자른 뒤에 빼면 열사흘이 된다")
+    void keepsFourteenBarsAfterDroppingTheOvernightBar() {
+        KisStockApi seoulMorning = apiAt(Instant.parse("2026-12-09T02:27:00Z")); // 뉴욕 12/08 21:27
+        exchanges.remember("AAPL", "NAS");
+        String rows = java.util.stream.IntStream.rangeClosed(1, 20)
+                .mapToObj(back -> "{\"xymd\":\"%s\",\"clos\":\"300.0000\"}".formatted(LocalDate.of(2026, 12, 10)
+                        .minusDays(back).format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)))
+                .collect(java.util.stream.Collectors.joining(","));
+        stub(US_STOCK_SERIES_PATH, "{\"rt_cd\":\"0\",\"output2\":[" + rows + "]}");
+
+        assertThat(seoulMorning.dailyBarsOfUs("AAPL")).hasSize(14)
+                .last().extracting(bar -> bar.date().toString()).isEqualTo("2026-12-08");
+    }
+
+    @Test
     @DisplayName("정규장 안이면 오늘 진행 중인 봉은 차트 오른쪽 끝에 둔다 — 그것이 「지금」이다")
     void keepsTodaysBarDuringTheSession() {
         KisStockApi midSession = apiAt(Instant.parse("2026-12-08T17:00:00Z")); // 뉴욕 12/08 12:00

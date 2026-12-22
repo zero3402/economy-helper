@@ -411,6 +411,19 @@ class WeatherServiceTest {
                         .as("줄만 빠진다").isEmpty());
     }
 
+    @Test
+    @DisplayName("화면의 지명은 지금 물은 표기다 — 캐시된 날씨에 남은 앞사람의 표기를 내보내지 않는다")
+    void answersWithTheNameThatWasAsked() {
+        // 출처 캐시의 키는 좌표와 기간뿐이라 「Seongnam」으로 담긴 값이 「성남시」 조회에 적중한다
+        GeoLocation cachedAs = new GeoLocation("Seongnam", SEOUL.country(), SEOUL.latitude(), SEOUL.longitude(), SEOUL.zone());
+        FakeClient cached = FakeClient.returning(WeatherSource.KMA);
+        cached.answersAs = cachedAs;
+
+        Weather weather = service(cached).forecast(SEOUL, today()).orElseThrow();
+
+        assertThat(weather.place()).isEqualTo(SEOUL);
+    }
+
     private static Clock fixedClock() {
         return Clock.fixed(NOW, ZoneOffset.UTC);
     }
@@ -426,6 +439,8 @@ class WeatherServiceTest {
 
         private int maxDays = Integer.MAX_VALUE;
         private boolean domesticOnly;
+        /** 다른 표기로 물어 캐시에 담긴 값을 흉내 낸다. {@code null}이면 물은 지점 그대로다. */
+        private GeoLocation answersAs;
 
         private FakeClient(WeatherSource source, boolean fails) {
             this.source = source;
@@ -482,7 +497,7 @@ class WeatherServiceTest {
             if (fails) {
                 throw new IllegalStateException("서킷브레이커 열림");
             }
-            return new Weather(place,
+            return new Weather(answersAs == null ? place : answersAs,
                     List.of(Weather.Daily.withChance(period.from(), SkyCondition.CLOUDY,
                             new BigDecimal("18.2"), new BigDecimal("29.6"), 20)),
                     source);

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.Cache;
@@ -68,7 +69,7 @@ final class KisDailySeries {
      */
     void seedSeries(String key, KisChartPrice response) {
         if (response.bars() != null) {
-            seedBars(key, toBars(response.bars(), KisChartPrice.Bar::on, KisChartPrice.Bar::closeOrNull));
+            seedBars(key, toBars(response.bars(), KisChartPrice.Bar::on, KisChartPrice.Bar::closeOrNull, day -> true));
         }
     }
 
@@ -105,20 +106,27 @@ final class KisDailySeries {
 
     /** {@code output2}를 일봉으로 — 걸러내기와 정렬은 {@code DailySeries}가 한 곳에서 한다. */
     static List<DailyBar> barsOf(DailyChart response) {
-        return response == null ? List.of() : barsOf(response.bars());
+        return barsOf(response, day -> true);
+    }
+
+    /** {@code keep}이 참인 날만 담는다 — 열넷으로 자르기 <b>전에</b> 걸러야 뺀 만큼 차트가 짧아지지 않는다. */
+    static List<DailyBar> barsOf(DailyChart response, Predicate<LocalDate> keep) {
+        return response == null || response.bars() == null ? List.of()
+                : toBars(response.bars(), Bar::on, Bar::close, keep);
     }
 
     static List<DailyBar> barsOf(List<Bar> rows) {
-        return rows == null ? List.of() : toBars(rows, Bar::on, Bar::close);
+        return rows == null ? List.of() : toBars(rows, Bar::on, Bar::close, day -> true);
     }
 
     /** 일별 행을 일봉으로 — 국내·미국 종목({@link Bar})과 해외지수({@link KisChartPrice.Bar})가 칸 이름만 다르다. */
-    private static <T> List<DailyBar> toBars(List<T> rows, Function<T, String> date, Function<T, BigDecimal> close) {
+    private static <T> List<DailyBar> toBars(List<T> rows, Function<T, String> date, Function<T, BigDecimal> close,
+                                             Predicate<LocalDate> keep) {
         List<DailyBar> bars = new ArrayList<>();
         for (T row : rows) {
             // ⚠️ 날짜를 못 읽는 행은 그 행만 뺀다 — 빈 날짜 하나가 던지면 차트가 통째로 빠진다
             LocalDate on = row == null ? null : KisHeaders.dateOf(date.apply(row));
-            BigDecimal closing = on == null ? null : close.apply(row);
+            BigDecimal closing = on == null || !keep.test(on) ? null : close.apply(row);
             if (closing == null) {
                 continue;
             }

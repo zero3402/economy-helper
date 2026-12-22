@@ -14,6 +14,7 @@ import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.saiden.economyhelper.config.EconomyHelperProperties;
 import io.saiden.economyhelper.fx.domain.FxRate;
 import io.saiden.economyhelper.fx.domain.FxSource;
+import io.saiden.economyhelper.shared.support.FailureReason;
 import io.saiden.economyhelper.testsupport.TestProperties;
 import io.saiden.economyhelper.testsupport.WireMockTest;
 import java.time.Clock;
@@ -185,6 +186,20 @@ class KeximFxClientTest extends WireMockTest {
         assertThatThrownBy(() -> client.usdToKrw())
                 .hasMessageNotContaining("test-key")
                 .hasMessageNotContaining("authkey");
+    }
+
+    @Test
+    @DisplayName("원인은 키를 지운 사본으로 남는다 — 로그가 「IllegalStateException」이 아니라 HTTP 500까지 말한다")
+    void keepsAKeylessCause() {
+        server.stubFor(get(urlPathEqualTo("/site/program/financial/exchangeJSON"))
+                .willReturn(aResponse().withStatus(500)));
+
+        assertThatThrownBy(() -> client.usdToKrw()).satisfies(e -> {
+            assertThat(FailureReason.of(e)).contains("HTTP 500");
+            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+                assertThat(cause.toString()).doesNotContain("test-key").doesNotContain("authkey");
+            }
+        });
     }
 
     @Test

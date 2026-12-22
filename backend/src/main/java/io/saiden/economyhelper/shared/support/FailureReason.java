@@ -64,7 +64,6 @@ public final class FailureReason {
      */
     private static final int IP_BANNED = 418;
 
-    /** 밴 직전 경고. 여기서 물러서지 않으면 {@link #IP_BANNED}가 된다. */
     private static final int TOO_MANY_REQUESTS = 429;
 
     /**
@@ -97,7 +96,7 @@ public final class FailureReason {
                         + "계속 부르면 밴이 길어집니다(2분~3일). 물러서야 풀립니다";
             }
             if (status == TOO_MANY_REQUESTS) {
-                return "HTTP 429 한도 초과 — 여기서 더 부르면 418(IP 밴)로 굳습니다";
+                return "HTTP 429 한도 초과";
             }
             if (status == UNAVAILABLE_FOR_LEGAL_REASONS) {
                 // 처방은 출처마다 다르다 — 바이낸스는 공개 미러로 우회하고(BinanceApi),

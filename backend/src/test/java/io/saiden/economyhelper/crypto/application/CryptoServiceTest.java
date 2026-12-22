@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -617,6 +618,37 @@ class CryptoServiceTest {
 
         assertThat(cryptoService(api).quotesOf(List.of("KRW-BTC"))).as("브리핑은 그 칸을 비우고 나간다").isEmpty();
         assertThat(api.tickerCalls).as("새 목록에도 있으니 다시 묻지 않는다").isEmpty();
+    }
+
+    @Test
+    @DisplayName("LLM이 찾은 코인도 낡은 목록을 다시 읽는다 — 안 그러면 목록 캐시(6시간)가 끝날 때까지 「조회 실패」다")
+    void refreshesTheMarketListOnTheLlmPathToo() {
+        AtomicInteger forgotten = new AtomicInteger();
+        List<UpbitMarket> stale = new ArrayList<>(MARKETS);
+        stale.add(UpbitMarket.of("KRW-GONE", "사라진코인", "Gone"));
+        RecordingApi api = new RecordingApi() {
+            @Override
+            public List<UpbitMarket> krwMarkets() {
+                return forgotten.get() > 0 ? MARKETS : stale;
+            }
+
+            @Override
+            public void forgetMarkets() {
+                forgotten.incrementAndGet();
+            }
+
+            @Override
+            public List<UpbitTicker> tickers(List<String> markets) {
+                if (markets.contains("KRW-GONE")) {
+                    throw new UpbitClient.UnknownMarket("Code not found", null);
+                }
+                return super.tickers(markets);
+            }
+        };
+
+        cryptoService(api, Map.of(), resolverOf("GONE")).quote("없어진 그 코인");
+
+        assertThat(forgotten).hasValue(1);
     }
 
     /** HTTP 계약은 {@link io.saiden.economyhelper.crypto.adapter.out.upbit.UpbitApiTest}가 본다. 여기서는 해석 규칙만 본다. */

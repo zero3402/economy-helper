@@ -719,6 +719,16 @@ class StockServiceTest {
     }
 
     @Test
+    @DisplayName("LLM이 이름을 「null」 글자로 주면 이름이 없는 것이다 — 지수 제목이 「null」로 나갔다")
+    void neverTitlesAUsIndexNull() {
+        FakeUs kis = us(StockSource.KIS, Map.of("^GSPC", usQuote("^GSPC", StockSource.KIS)));
+        StockService service = service(List.of(), List.of(kis),
+                resolver(new ResolvedStock("US", "INDEX", "^GSPC", "null")));
+
+        assertThat(service.quote("s&p500").orElseThrow().name()).isEqualTo("^GSPC");
+    }
+
+    @Test
     @DisplayName("공공데이터포털 이름 검색에는 친 표기를 먼저, 그다음 군더더기를 뗀 형태를 보낸다")
     void asksTheNameSearchWithTheTypedSpelling() {
         RecordingNames names = new RecordingNames(Map.of("하이닉스", krStock("SK하이닉스", "200000", StockSource.DATA_GO)));

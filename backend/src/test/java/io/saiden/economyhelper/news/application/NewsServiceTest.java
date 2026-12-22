@@ -2,6 +2,7 @@ package io.saiden.economyhelper.news.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.saiden.economyhelper.config.EconomyHelperProperties.Feed;
@@ -475,6 +476,29 @@ class NewsServiceTest {
 
         assertThat(service.fetchAll()).isEmpty();
         assertThat(service.digest()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("피드 순위 점수는 그 매체 피드 전체에서 잰다 — 혼자 살아남은 2위 기사가 꼴찌 점수를 받지 않는다")
+    void scoresFeedRankAgainstTheWholeFeed() {
+        // BBC 열 건 중 2위만 창 안이고, CNBC는 스무 건 중 꼴찌만 창 안이다
+        List<Article> bbc = new java.util.ArrayList<>();
+        List<Article> cnbc = new java.util.ArrayList<>();
+        for (int rank = 0; rank < 10; rank++) {
+            bbc.add(aged(NewsSource.BBC, "Rate story B" + rank, rank, rank == 1 ? Duration.ZERO : Duration.ofHours(30)));
+        }
+        for (int rank = 0; rank < 20; rank++) {
+            cnbc.add(aged(NewsSource.CNBC, "Rate story C" + rank, rank, rank == 19 ? Duration.ZERO : Duration.ofHours(30)));
+        }
+        NewsService service = service(Map.of(NewsSource.BBC, bbc, NewsSource.CNBC, cnbc));
+
+        for (List<ScoredArticle> ranked : List.of(service.digest(),
+                service.search(groups("rate"), "금리", service.fetchAll()))) {
+            assertThat(ranked).extracting(scored -> scored.article().source())
+                    .containsExactly(NewsSource.BBC, NewsSource.CNBC);
+            assertThat(ranked.get(0).breakdown().feedRank()).isCloseTo(1 - 1 / 9.0, within(1e-9));
+            assertThat(ranked.get(1).breakdown().feedRank()).isZero();
+        }
     }
 
     /** 표현마다 1항목 묶음 — 재테크 사전이 이 모양이다. */

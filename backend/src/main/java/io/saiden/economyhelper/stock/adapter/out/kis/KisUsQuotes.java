@@ -133,17 +133,18 @@ final class KisUsQuotes {
      * <p>거래소를 못 찾으면 <b>던진다</b> — 부르는 쪽이 사진만 빼고 값을 내보낸다.
      */
     private List<DailyBar> usStockSeries(String symbol) {
-        List<DailyBar> bars = overExchanges(symbol, "미국 종목 일봉 " + symbol, "응답에 칸이 없습니다",
-                (exchange, what) -> usStockBarsAt(exchange, symbol, what),
+        Instant now = clock.instant();
+        return overExchanges(symbol, "미국 종목 일봉 " + symbol, "응답에 칸이 없습니다",
+                (exchange, what) -> usStockBarsAt(exchange, symbol, what, now),
                 // 거래소가 틀리면 에러가 아니라 빈 배열이 온다 — 시세가 빈 문자열을 주는 것과 같다
                 (exchange, found) -> found.isEmpty() ? Optional.empty() : Optional.of(found));
-        // 주간거래 봉(아직 오지 않은 뉴욕 날짜)은 시세처럼 차트에서도 뺀다 — UsSession.settled
-        Instant now = clock.instant();
-        return bars.stream().filter(bar -> UsSession.charted(bar.date(), now)).toList();
     }
 
-    /** 한 거래소의 미국 종목 일봉 — 그 거래소에 없는 종목이면 빈 목록이다. */
-    private List<DailyBar> usStockBarsAt(String exchange, String symbol, String what) {
+    /**
+     * 한 거래소의 미국 종목 일봉 — 그 거래소에 없는 종목이면 빈 목록이다.
+     * 주간거래 봉(아직 오지 않은 뉴욕 날짜)은 뺀다 — {@link UsSession#charted}.
+     */
+    private List<DailyBar> usStockBarsAt(String exchange, String symbol, String what, Instant now) {
         return KisDailySeries.barsOf(kis.get(DailyChart.class, US_STOCK_SERIES_TR, what,
                 uri -> uri.path(US_STOCK_SERIES_PATH)
                         // AUTH는 빈 값으로 보낸다 — 없으면 안 되고 값도 안 받는다
@@ -154,7 +155,7 @@ final class KisUsQuotes {
                         // BYMD를 비우면 최신부터다 — 창을 우리가 계산하지 않는다
                         .queryParam("BYMD", "")
                         .queryParam("MODP", RAW_PRICE)
-                        .build()));
+                        .build()), day -> UsSession.charted(day, now));
     }
 
     /** 해외지수 — 환율과 같은 엔드포인트·같은 스키마다. 다른 것은 시장 코드와 심볼뿐이다. */
@@ -238,9 +239,9 @@ final class KisUsQuotes {
         if (session && endsToday(series.cached(key), now)) {
             return live;
         }
-        List<DailyBar> bars;
+        List<DailyBar> charted;
         try {
-            bars = usStockBarsAt(exchange, symbol.symbol(), "미국 종목 일봉 " + symbol.symbol());
+            charted = usStockBarsAt(exchange, symbol.symbol(), "미국 종목 일봉 " + symbol.symbol(), now);
         } catch (RuntimeException e) {
             if (session) {
                 log.info("[kis] 미국 종목 {} 일봉을 못 받았습니다 — 정규장 시각이라 실시간으로 둡니다: {}",
@@ -250,8 +251,6 @@ final class KisUsQuotes {
             // 정규장 밖의 last는 주간거래·시간외 체결일 수 있다 — 종가를 확인 못 하면 내지 않는다(다음 출처로)
             throw e;
         }
-        // DailySeries.recent가 오름차순으로 돌려준다
-        List<DailyBar> charted = bars.stream().filter(bar -> UsSession.charted(bar.date(), now)).toList();
         series.seedBars(key, charted);
         if (session && endsToday(charted, now)) {
             return live;

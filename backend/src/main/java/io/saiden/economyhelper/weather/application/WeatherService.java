@@ -132,14 +132,19 @@ public class WeatherService {
             log.error("[weather] {} 모든 출처에서 날씨를 가져오지 못했습니다", place.name());
             return found;
         }
-        Weather weather = found.get();
+        Weather weather = labelled(found.get(), place);
         if (carriesHours(eligible, weather.source()) || period.past(today)) {
-            return found;
+            return Optional.of(weather);
         }
         if (!supplementCertain) {
             halves = halvesOf(place, period);
         }
         return Optional.of(halves.map(hours -> withHalves(weather, place, period, hours)).orElse(weather));
+    }
+
+    /** 지명은 지금 물은 표기로 단다 — 출처 캐시의 키는 좌표와 기간뿐이라 앞사람이 친 표기가 남아 있을 수 있다. */
+    private static Weather labelled(Weather weather, GeoLocation place) {
+        return new Weather(place, weather.days(), weather.source(), weather.precipitationSource());
     }
 
     private Optional<Weather> firstOf(List<WeatherClient> eligible, GeoLocation place, WeatherPeriod period,

@@ -273,6 +273,31 @@ class DailyDigestJobTest {
     }
 
     @Test
+    @DisplayName("다음 틱의 「이미 발송」이 앞선 결과를 덮지 않는다 — 09:00에 빠진 통의 사유를 GET으로 볼 수 있어야 한다")
+    void keepsTheResultWhenALaterTickIsAlreadySent() {
+        DailyDigestJob job = job(new RecordingTelegram(), new InMemoryHistory(),
+                new CountingFacade(List.of()), fx(true), stock(true), crypto(true));
+        DigestResult sent = job.run(false);
+
+        assertThat(job.run(false).sent()).as("두 번째 틱은 건너뛴다").isFalse();
+        assertThat(job.lastResult()).isEqualTo(sent);
+        assertThat(job.lastResult().failed()).as("뉴스가 빠진 사유").isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("이 인스턴스가 그 슬롯의 결과를 모르면 「이미 발송」이라도 남긴다 — 재시작 뒤의 GET이 비어 보이지 않는다")
+    void recordsAlreadySentWhenThisInstanceHasNoResultForTheSlot() {
+        InMemoryHistory history = new InMemoryHistory();
+        job(new RecordingTelegram(), history, new CountingFacade(List.of()), fx(true), stock(true), crypto(true)).run(false);
+        DailyDigestJob restarted = job(new RecordingTelegram(), history,
+                new CountingFacade(List.of()), fx(true), stock(true), crypto(true));
+
+        DigestResult skipped = restarted.run(false);
+
+        assertThat(restarted.lastResult()).isEqualTo(skipped);
+    }
+
+    @Test
     @DisplayName("증시 통은 지수와 종목을 한 통에 담는다")
     void stockMessageCarriesIndicesAndStocks() {
         RecordingTelegram telegram = new RecordingTelegram();

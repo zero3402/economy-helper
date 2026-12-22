@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.ToDoubleFunction;
+import java.util.stream.Collectors;
 
 /**
  * 기사 인기도 점수.
@@ -54,16 +55,18 @@ public class PopularityScorer {
     /**
      * 점수가 높은 순으로 정렬해 돌려준다.
      *
+     * @param feedSizes  매체별 피드 길이({@link #feedSizes}) — 걸러낸 {@code articles}가 아니라 받은 피드에서 구한 것이다
      * @param buzzByLink 기사 링크 → HN {@code points + num_comments}. 없는 링크는 0으로 본다 —
      *                   HN 커버리지가 20~30%라 대부분은 여기 없고, 그래도 나머지 세 지표로
      *                   순위가 매겨진다.
      */
     public List<ScoredArticle> rank(List<Article> articles,
+                                    Map<NewsSource, Integer> feedSizes,
                                     Collection<KeywordGroup> keywords,
                                     Map<String, Integer> buzzByLink,
                                     Instant now) {
         List<KeywordGroup> usable = KeywordGroup.usable(keywords);
-        return rankBy(articles, article -> matchScore(article.title(), article.description(), usable),
+        return rankBy(articles, feedSizes, article -> matchScore(article.title(), article.description(), usable),
                 buzzByLink, now);
     }
 
@@ -75,23 +78,24 @@ public class PopularityScorer {
      * @param relevanceByLink 기사 링크 → 0~1. 없는 링크는 0으로 본다
      */
     public List<ScoredArticle> rankByRelevance(List<Article> articles,
+                                               Map<NewsSource, Integer> feedSizes,
                                                Map<String, Double> relevanceByLink,
                                                Map<String, Integer> buzzByLink,
                                                Instant now) {
-        return rankBy(articles,
+        return rankBy(articles, feedSizes,
                 article -> relevanceByLink == null ? 0.0 : relevanceByLink.getOrDefault(article.link(), 0.0),
                 buzzByLink, now);
     }
 
     private List<ScoredArticle> rankBy(List<Article> articles,
+                                       Map<NewsSource, Integer> feedSizes,
                                        ToDoubleFunction<Article> relevance,
                                        Map<String, Integer> buzzByLink,
                                        Instant now) {
-        int feedSize = normalizingFeedSize(articles);
         List<ScoredArticle> scored = new ArrayList<>(articles.size());
         for (Article article : articles) {
             int buzz = buzzByLink == null ? 0 : buzzByLink.getOrDefault(article.link(), 0);
-            scored.add(score(article, feedSize, relevance.applyAsDouble(article), buzz, now));
+            scored.add(score(article, feedSizes.get(article.source()), relevance.applyAsDouble(article), buzz, now));
         }
         scored.sort(Comparator.comparingDouble(ScoredArticle::score).reversed());
         return List.copyOf(scored);
@@ -121,19 +125,12 @@ public class PopularityScorer {
     }
 
     /**
-     * 정규화 분모는 <b>목록 길이가 아니라 등장한 최대 {@code feedRank}</b>다.
+     * 매체별 피드 길이 — 순위 점수의 분모다. 목록 길이가 아니라 <b>그 매체의 최대 {@code feedRank}</b>로 센다.
      *
-     * <p>호출자는 걸러낸 목록을 넘길 수 있다 — 정기 발송의 관련도 문턱, {@code /news} 검색이
-     * 둘 다 그렇다. 그때 목록 길이로 나누면 {@code rank}가 길이를 넘겨 대부분이 0으로 clamp되고,
-     * 가중치가 가장 큰 신호(0.35)가 통째로 사라진다. 12건 피드에서 3건만 남은 경우
-     * 남은 셋이 전부 0점이 되는 식이다.
+     * @param fetched <b>거르기 전</b> 피드. 걸러낸 목록에서 구하면 혼자 남은 2위 기사가 꼴찌 점수(0)를 받는다
      */
-    private static int normalizingFeedSize(List<Article> articles) {
-        int max = 1;
-        for (Article article : articles) {
-            max = Math.max(max, article.feedRank() + 1);
-        }
-        return max;
+    public static Map<NewsSource, Integer> feedSizes(Collection<Article> fetched) {
+        return fetched.stream().collect(Collectors.toMap(Article::source, article -> article.feedRank() + 1, Math::max));
     }
 
     /** 피드 맨 위가 1.0, 맨 아래가 0.0 — 편집자가 매긴 우선순위를 그대로 읽는다. */

@@ -30,6 +30,8 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
+    # Docker 기본은 10초다 — 발송 중이면 앱이 최대 60초를 기다린다(spring.task.scheduling.shutdown)
+    stop_grace_period: 75s
     healthcheck:
       # liveness에는 Redis가 없다 — /actuator/health는 Redis가 끊기면 503이라 Redis 장애가 앱 장애로 보인다(runbook)
       test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health/liveness | grep -q '\"status\":\"UP\"'"]

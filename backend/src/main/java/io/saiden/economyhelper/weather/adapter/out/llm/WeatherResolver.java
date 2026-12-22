@@ -50,6 +50,9 @@ public class WeatherResolver implements PlaceResolver {
     private static final List<String> NATIVE_DAYS =
             List.of("하루", "이틀", "사흘", "나흘", "닷새", "엿새", "이레", "여드레", "아흐레", "열흘");
 
+    /** 띄어 쓴 「뒤·후」에 붙어도 며칠 뒤로 읽는 말 — 그 밖의 글자가 이어지면 지명이다({@link #endsWord}). */
+    private static final List<String> LATER_TAILS = List.of("에", "부터", "의", "날씨");
+
     /** 「N일 뒤」의 N은 두 자리까지다 — {@code 123일 뒤}는 날수가 아니다. */
     private static final int MAX_DAY_DIGITS = 2;
 
@@ -176,13 +179,24 @@ public class WeatherResolver implements PlaceResolver {
         return Optional.empty();
     }
 
-    /** {@code at} 자리에 {@code word}가 있고, 공백을 건너 「뒤」나 「후」가 오는가. */
+    /** {@code at} 자리에 {@code word}가 있고, 공백을 건너 「뒤」나 「후」로 끝나는 낱말이 오는가. */
     private static boolean laterAfter(String text, int at, String word) {
         if (!text.startsWith(word, at)) {
             return false;
         }
-        int next = Chars.skipSpaces(text, at + word.length());
-        return next < text.length() && (text.charAt(next) == '뒤' || text.charAt(next) == '후');
+        int end = at + word.length();
+        int next = Chars.skipSpaces(text, end);
+        if (next == text.length() || text.charAt(next) != '뒤' && text.charAt(next) != '후') {
+            return false;
+        }
+        // 붙여 쓴 「10일뒤서울」은 그대로 읽는다 — 띄어 쓴 「후…」만 지명일 수 있다
+        return next == end || endsWord(text, next + 1);
+    }
+
+    /** 「뒤·후」가 여기서 끝나는가 — 글자가 바로 이어지면 {@code 후쿠오카} 같은 지명이다. 조사와 「날씨」는 끝으로 본다. */
+    private static boolean endsWord(String text, int at) {
+        return at == text.length() || !Character.isLetterOrDigit(text.charAt(at))
+                || LATER_TAILS.stream().anyMatch(tail -> text.startsWith(tail, at));
     }
 
     /** 며칠 뒤 하루로 고친다 — LLM이 같은 숫자로 채웠을 일자·요일·주말은 비운다. 며칠치는 둔다. */

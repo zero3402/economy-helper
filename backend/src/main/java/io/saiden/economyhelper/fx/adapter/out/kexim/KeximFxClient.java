@@ -16,6 +16,8 @@ import io.saiden.economyhelper.fx.domain.FxRate;
 import io.saiden.economyhelper.fx.domain.FxSource;
 import io.saiden.economyhelper.shared.domain.PercentChange;
 import io.saiden.economyhelper.shared.domain.Price;
+import io.saiden.economyhelper.shared.support.FailureReason;
+import io.saiden.economyhelper.shared.support.KeylessCause;
 import io.saiden.economyhelper.shared.support.Permit;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -203,9 +205,9 @@ public class KeximFxClient implements FxRateClient {
                     .retrieve()
                     .body(Rate[].class);
         } catch (RuntimeException e) {
-            log.warn("[kexim] {} 조회 실패: {}", searchDate, e.getClass().getSimpleName());
+            log.warn("[kexim] {} 조회 실패: {}", searchDate, FailureReason.of(e));
             throw new IllegalStateException(
-                    "수출입은행 호출 실패 (searchdate=" + searchDate + ")");
+                    "수출입은행 호출 실패 (searchdate=" + searchDate + ")", KeylessCause.of(e));
         }
     }
 

@@ -56,8 +56,24 @@ public record DigestResult(boolean sent, String slot,
      * 되돌리면 다음 틱이 같은 통을 다시 보내 구독자 전원에게 두 번 갈 수 있다. 사람이 결과를 보고 판단한다.
      */
     public static DigestResult uncertain(String slot, List<Failure> failed) {
-        return new DigestResult(false, slot, List.of(), List.copyOf(failed),
-                "전달됐는지 모르는 통이 있어 슬롯을 잡은 채 둡니다 — 되돌리면 두 번 갑니다");
+        return new DigestResult(false, slot, List.of(), List.copyOf(failed), UNCERTAIN);
+    }
+
+    /** {@link #uncertain}의 사유 — {@link #holdsSlot}이 이 글자로 가른다. */
+    private static final String UNCERTAIN = "전달됐는지 모르는 통이 있어 슬롯을 잡은 채 둡니다 — 되돌리면 두 번 갑니다";
+
+    /** 이 시도가 슬롯을 잡은 채 끝났는가 — 그 슬롯의 뒤 틱은 전부 건너뛴다. */
+    private boolean holdsSlot() {
+        return sent || UNCERTAIN.equals(reason);
+    }
+
+    /**
+     * {@code next}를 마지막 결과로 삼을지 — 슬롯을 잡은 결과는 <b>같은 슬롯의 건너뜀</b>이 덮지 못한다.
+     * 덮으면 10분 뒤 틱의 「이미 발송」이 무엇이 왜 빠졌는지를 지운다.
+     */
+    public DigestResult followedBy(DigestResult next) {
+        boolean skipped = !next.sent && next.failed.isEmpty();
+        return skipped && holdsSlot() && next.slot.equals(slot) ? this : next;
     }
 
     /**

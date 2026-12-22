@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
+import io.saiden.economyhelper.shared.support.FailureReason;
 import io.saiden.economyhelper.testsupport.TestProperties;
 import io.saiden.economyhelper.testsupport.WireMockTest;
 import io.saiden.economyhelper.weather.domain.GeoLocation;
@@ -227,6 +228,20 @@ class AccuWeatherClientTest extends WireMockTest {
         assertThatThrownBy(() -> client.forecast(MIGEUM, days(1)))
                 .hasMessageNotContaining(API_KEY)
                 .hasMessageNotContaining("apikey");
+    }
+
+    @Test
+    @DisplayName("원인은 키를 지운 사본으로 남는다 — 알람 결과가 「IllegalStateException」이 아니라 HTTP 503까지 말한다")
+    void keepsAKeylessCause() {
+        stubLocation();
+        server.stubFor(get(urlPathEqualTo(FORECAST_PATH)).willReturn(aResponse().withStatus(503)));
+
+        assertThatThrownBy(() -> client.forecast(MIGEUM, days(1))).satisfies(e -> {
+            assertThat(FailureReason.of(e)).contains("HTTP 503");
+            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+                assertThat(cause.toString()).doesNotContain(API_KEY).doesNotContain("apikey");
+            }
+        });
     }
 
     @Test

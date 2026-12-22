@@ -44,7 +44,7 @@ class PopularityScorerTest {
         void keepsDiscriminationWhenListWasFiltered() {
             // 12건 피드에서 재테크 키워드로 3건만 남은 상황. 목록 길이(3)로 나누면
             // rank 2·7·11이 모두 clamp돼 0점이 되고 편집자 우선순위 신호가 사라진다.
-            List<ScoredArticle> ranked = scorer.rank(
+            List<ScoredArticle> ranked = rank(
                     List.of(article("위", 2, NOW), article("가운데", 7, NOW), article("아래", 11, NOW)),
                     List.of(), Map.of(), NOW);
 
@@ -196,7 +196,7 @@ class PopularityScorerTest {
                     article("오래되고 아래쪽", 9, NOW.minus(Duration.ofDays(2))),
                     article("최신이고 맨 위", 0, NOW));
 
-            List<ScoredArticle> ranked = scorer.rank(articles, List.of(), Map.of(), NOW);
+            List<ScoredArticle> ranked = rank(articles, List.of(), Map.of(), NOW);
 
             assertThat(ranked.get(0).article().title()).isEqualTo("최신이고 맨 위");
             assertThat(ranked.get(0).score()).isGreaterThan(ranked.get(1).score());
@@ -208,7 +208,7 @@ class PopularityScorerTest {
             Article onHn = article("HN에 올라감", 5, NOW);
             Article notOnHn = article("HN에 없음", 5, NOW);
 
-            List<ScoredArticle> ranked = scorer.rank(
+            List<ScoredArticle> ranked = rank(
                     List.of(onHn, notOnHn),
                     List.of(),
                     Map.of(onHn.link(), 500),
@@ -225,7 +225,7 @@ class PopularityScorerTest {
         @DisplayName("buzzByLink가 null이어도 죽지 않는다 — HN 조회 실패 시 강등 경로")
         void survivesNullBuzzMap() {
             List<ScoredArticle> ranked =
-                    scorer.rank(List.of(article("아무거나", 0, NOW)), groups("금리"), null, NOW);
+                    rank(List.of(article("아무거나", 0, NOW)), groups("금리"), null, NOW);
 
             assertThat(ranked).hasSize(1);
             assertThat(ranked.get(0).breakdown().buzz()).isZero();
@@ -268,13 +268,19 @@ class PopularityScorerTest {
         return Arrays.stream(terms).map(KeywordGroup::of).toList();
     }
 
+    /** 받은 피드가 {@code articles} 그대로인 경우의 순위. */
+    private List<ScoredArticle> rank(List<Article> articles, List<KeywordGroup> keywords,
+                                     Map<String, Integer> buzz, Instant now) {
+        return scorer.rank(articles, PopularityScorer.feedSizes(articles), keywords, buzz, now);
+    }
+
     /** 정식 경로({@link PopularityScorer#rank})로 매긴 keywordMatch 항. */
     private double keywordMatch(String title, String body, List<KeywordGroup> keywords) {
         return keywordMatch(new Article(NewsSource.CNBC, title, body, "https://example.com/k", NOW, 0), keywords);
     }
 
     private double keywordMatch(Article article, List<KeywordGroup> keywords) {
-        return scorer.rank(List.of(article), keywords, Map.of(), NOW).getFirst().breakdown().keywordMatch();
+        return rank(List.of(article), keywords, Map.of(), NOW).getFirst().breakdown().keywordMatch();
     }
 
     private static Article article(String title, int feedRank, Instant publishedAt) {

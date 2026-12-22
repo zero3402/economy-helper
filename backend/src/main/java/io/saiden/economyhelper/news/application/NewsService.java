@@ -110,13 +110,15 @@ public class NewsService {
         Instant now = clock.instant();
         List<NewsSource> sources = List.of(NewsSource.values());
         // 최근 창 안의 발행분만 남긴다 — 묵은 기사로 자리를 채우지 않는다
-        List<List<Article>> recentBySource = fetchEach(sources).stream().map(articles -> recent(articles, now)).toList();
+        List<List<Article>> fetchedBySource = fetchEach(sources);
+        Map<NewsSource, Integer> feedSizes = PopularityScorer.feedSizes(fetchedBySource.stream().flatMap(List::stream).toList());
+        List<List<Article>> recentBySource = fetchedBySource.stream().map(articles -> recent(articles, now)).toList();
         // HN 반응은 전 매체 기사를 모아 **한 번에** 묻는다(rank()와 같다) — 매체마다 물으면 HN 호출이 매체 수만큼 나간다
         Map<String, Integer> buzz = buzzClient.buzzByLink(
                 recentBySource.stream().flatMap(List::stream).toList(), now);
         // 1) 매체마다 관련도 없이 먼저 줄을 세워 상위 몇 건만 후보로 남긴다
         List<List<Article>> candidatesBySource = IntStream.range(0, sources.size())
-                .mapToObj(i -> candidatesOf(sources.get(i), recentBySource.get(i), buzz, now))
+                .mapToObj(i -> candidatesOf(sources.get(i), recentBySource.get(i), feedSizes, buzz, now))
                 .toList();
         // 2) 전 매체의 후보를 모아 재테크 관련도를 **한 번에** 매긴다 — 매체마다 물으면 브리핑 한 번이 Gemini 한도
         //    (60초에 12회)를 매체 수만큼 쓴다. 두 피드에 실린 같은 기사는 한 번만 묻는다(점수는 링크로 되찾는다).
@@ -126,7 +128,7 @@ public class NewsService {
                 distinctByLink(candidatesBySource.stream().flatMap(List::stream).toList(), Article::link));
         // 3) 문턱과 순위는 다시 매체별로 — 피드 순위 정규화가 매체 단위다
         List<ScoredArticle> all = IntStream.range(0, sources.size())
-                .mapToObj(i -> relevantOf(sources.get(i), candidatesBySource.get(i), relevance, buzz, now))
+                .mapToObj(i -> relevantOf(sources.get(i), candidatesBySource.get(i), feedSizes, relevance, buzz, now))
                 .flatMap(List::stream)
                 .sorted(Comparator.comparingDouble(ScoredArticle::score).reversed())
                 .toList();
@@ -179,12 +181,13 @@ public class NewsService {
      * @param buzz     전 매체를 모아 한 번에 물은 HN 반응
      */
     private List<Article> candidatesOf(NewsSource source, List<Article> articles,
+                                       Map<NewsSource, Integer> feedSizes,
                                        Map<String, Integer> buzz, Instant now) {
         if (articles.isEmpty()) {
             log.warn("[{}] 최근 {} 발행분이 없어 이번 발송에서 제외합니다", source, window);
             return List.of();
         }
-        return scorer.rankByRelevance(articles, Map.of(), buzz, now).stream()
+        return scorer.rankByRelevance(articles, feedSizes, Map.of(), buzz, now).stream()
                 .limit(llmCandidates)
                 .map(ScoredArticle::article)
                 .toList();
@@ -197,6 +200,7 @@ public class NewsService {
      * @param relevance 전 매체 후보를 모아 한 번에 매긴 관련도(링크 → 0~1)
      */
     private List<ScoredArticle> relevantOf(NewsSource source, List<Article> candidates,
+                                           Map<NewsSource, Integer> feedSizes,
                                            Map<String, Double> relevance,
                                            Map<String, Integer> buzz, Instant now) {
         if (candidates.isEmpty()) {
@@ -210,7 +214,7 @@ public class NewsService {
                     source, relevanceThreshold, candidates.size());
             return List.of();
         }
-        return scorer.rankByRelevance(relevant, relevance, buzz, now);
+        return scorer.rankByRelevance(relevant, feedSizes, relevance, buzz, now);
     }
 
     /**
@@ -296,7 +300,7 @@ public class NewsService {
                         .toList(), Article::link), clock.instant());
 
         // 걸린 게 적으면 그만큼만 나간다 — 자리를 채우려고 관련 없는 기사를 끌어오지 않는다
-        return verified(rank(matching, groups), query).stream().limit(searchResults).toList();
+        return verified(rank(matching, PopularityScorer.feedSizes(fetched), groups), query).stream().limit(searchResults).toList();
     }
 
     /**
@@ -329,14 +333,15 @@ public class NewsService {
         return relevant;
     }
 
-    private List<ScoredArticle> rank(List<Article> articles, Collection<KeywordGroup> keywords) {
+    private List<ScoredArticle> rank(List<Article> articles, Map<NewsSource, Integer> feedSizes,
+                                     Collection<KeywordGroup> keywords) {
         if (articles.isEmpty()) {
             return List.of();
         }
         Instant now = clock.instant();
         // HN 조회는 여기서 한 번에 끝낸다 — PopularityScorer는 I/O를 모르는 순수 함수다
         Map<String, Integer> buzz = buzzClient.buzzByLink(articles, now);
-        return scorer.rank(articles, keywords, buzz, now);
+        return scorer.rank(articles, feedSizes, keywords, buzz, now);
     }
 
     /**

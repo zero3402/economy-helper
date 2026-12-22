@@ -27,7 +27,7 @@ public abstract class TriggerableJob {
      */
     public DigestResult run(boolean force) {
         DigestResult result = execute(force);
-        lastResult = result;
+        lastResult = lastResult.followedBy(result);
         return result;
     }
 

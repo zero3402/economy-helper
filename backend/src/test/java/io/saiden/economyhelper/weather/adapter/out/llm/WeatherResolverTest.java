@@ -164,6 +164,21 @@ class WeatherResolverTest {
         assertThat(span.offsetDays()).isNull();
     }
 
+    @Test
+    @DisplayName("「후·뒤」로 시작하는 지명은 며칠 뒤가 아니다 — 「16일 후쿠오카」가 16일 뒤로 읽혀 7일 남았다")
+    void doesNotReadAPlaceNameAsDaysLater() {
+        assertThat(WeatherResolver.daysLaterAsTyped("16일 후쿠오카")).isEmpty();
+        assertThat(WeatherResolver.daysLaterAsTyped("8월 3일 후쿠시마")).isEmpty();
+        assertThat(WeatherResolver.daysLaterAsTyped("3일 뒤셀도르프")).isEmpty();
+        assertThat(WeatherResolver.daysLaterAsTyped("사흘 후쿠오카")).isEmpty();
+        assertThat(WeatherResolver.daysLaterAsTyped("3일 후 후쿠오카")).as("진짜 「뒤·후」는 그대로 읽는다").contains(3);
+        assertThat(WeatherResolver.daysLaterAsTyped("3일후에 파리")).contains(3);
+        assertThat(WeatherResolver.daysLaterAsTyped("3일 뒤의 파리")).contains(3);
+        assertThat(WeatherResolver.daysLaterAsTyped("3일 뒤부터 파리")).contains(3);
+        assertThat(WeatherResolver.daysLaterAsTyped("파리 3일뒤날씨")).contains(3);
+        assertThat(WeatherResolver.daysLaterAsTyped("3일 뒤, 파리")).as("기호도 낱말의 끝이다").contains(3);
+    }
+
     private static Optional<ResolvedPlace> resolve(String typed, String json) {
         return new WeatherResolver(TestGemini.answering(json), new ObjectMapper()).resolve(typed);
     }

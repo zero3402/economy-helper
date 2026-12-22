@@ -286,10 +286,10 @@ public class StockService {
      * 실측에서 <b>{@code 삼전}과 {@code 나스닥}이 빈손</b>이 된다 — 코드로 정할 수 있는 것은 코드로 정한다.
      */
     private static String displayName(ResolvedStock resolved) {
-        String name = resolved.name();
-        if (name == null || name.isBlank()) {
+        if (!resolved.hasName()) {
             return resolved.code();
         }
+        String name = resolved.name();
         // 한글이 한 자라도 있으면 화면에 그대로 쓴다
         if (QueryNormalizer.hasHangul(name)) {
             return name;

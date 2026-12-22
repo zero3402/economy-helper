@@ -1,6 +1,7 @@
 package io.saiden.economyhelper.weather.adapter.out.accu;
 
 import io.saiden.economyhelper.shared.support.FailureReason;
+import io.saiden.economyhelper.shared.support.KeylessCause;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.client.RestClientResponseException;
@@ -31,7 +32,7 @@ final class AccuFailure {
     static IllegalStateException failed(String what, String place, RuntimeException e) {
         String reason = reasonOf(e);
         log.warn("[accu] {} {} 실패: {}", place, what, reason);
-        return new IllegalStateException("AccuWeather " + what + " 실패 (" + place + "): " + reason);
+        return new IllegalStateException("AccuWeather " + what + " 실패 (" + place + "): " + reason, KeylessCause.of(e));
     }
 
     /**
