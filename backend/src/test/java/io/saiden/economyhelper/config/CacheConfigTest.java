@@ -267,7 +267,7 @@ class CacheConfigTest {
 
     /**
      * ⚠️ <b>이 저장소에서 맵 키가 {@code String}이 아닌 유일한 캐시다.</b> 나머지
-     * ({@code hn-buzz}·{@code relevance})는 전부 {@code Map<String, …>}이라 왕복이 공짜인데,
+     * ({@code hn-buzz})는 {@code Map<String, …>}이라 왕복이 공짜인데,
      * 이쪽만 키가 {@link java.time.LocalDate}다. 키가 문자열로 돌아오면
      * {@code WeatherService}의 {@code spells.containsKey(day.date())}가 <b>조용히 거짓</b>이 되어
      * 예외도 로그도 없이 강수 시각 줄만 사라진다 — 「고쳤는데 여전히 안 나온다」의 교과서적 모양이다.
@@ -340,7 +340,7 @@ class CacheConfigTest {
             KisStockApi.class, KisMasterClient.class,
             KisDomesticOutlookClient.class, FmpUsOutlookClient.class,
             io.saiden.economyhelper.stock.adapter.out.polygon.PolygonDividendClient.class,
-            FeedFetcher.class, HackerNewsApi.class, RelevanceScorer.class,
+            FeedFetcher.class, HackerNewsApi.class,
             SpringTranslationCache.class, SpringSearchTermCache.class,
             OpenMeteoForecastClient.class, OpenMeteoArchiveClient.class,
             AccuWeatherClient.class, AccuLocationApi.class,
@@ -468,9 +468,9 @@ class CacheConfigTest {
     /** 빈 컬렉션·맵을 거절하는 유일한 올바른 표현. 부정형이 섞이면 동작이 뒤집힌다. */
     private static final String EMPTY_GUARD = "#result.isEmpty()";
 
-    /** 빈 것을 거르는가 — 글자 그대로, 또는 그 뒤에 {@code or}로 다른 거름이 붙은 것(앞에 {@code !}가 붙으면 반대다). */
+    /** 빈 것을 거르는가 — 글자 그대로 같아야 한다(앞에 {@code !}가 붙으면 반대다). */
     private static boolean guardsEmpty(String unless) {
-        return unless.equals(EMPTY_GUARD) || unless.startsWith(EMPTY_GUARD + " or ");
+        return unless.equals(EMPTY_GUARD);
     }
 
     /**
@@ -501,7 +501,6 @@ class CacheConfigTest {
                         || Map.class.isAssignableFrom(method.getReturnType()))
                 // ⚠️ contains("isEmpty()")로 보면 unless="!#result.isEmpty()"도 통과하는데
                 //    그건 **반대로** 동작한다(빈 것만 담는다). 글자까지 견준다
-                // 빈 것 거름 뒤에 「or 다른 거름」이 붙는 것은 받는다 — 관련도 캐시가 대체값까지 거른다
                 .filter(method -> !guardsEmpty(method.getAnnotation(Cacheable.class).unless().strip()))
                 .map(method -> method.getDeclaringClass().getSimpleName() + "." + method.getName())
                 .filter(name -> !CACHES_THAT_KEEP_EMPTY.contains(name))
@@ -517,11 +516,12 @@ class CacheConfigTest {
                 .flatMap(type -> cacheNamesOf(type).stream())
                 .collect(Collectors.toCollection(java.util.HashSet::new));
 
-        // ⚠️ 애너테이션이 없는 캐시는 위 훑기에 안 걸린다. 기사 번역과 검색어 번역은 CacheManager로 직접
-        // 읽고 쓰는데(캐시 미스만 골라 묶어 번역하려면 그래야 한다), 그렇다고 감시에서 빠지면
+        // ⚠️ 애너테이션이 없는 캐시는 위 훑기에 안 걸린다. 기사 번역·검색어 번역·관련도는 CacheManager로 직접
+        // 읽고 쓰는데(캐시 미스만 골라 묶어 물으려면 그래야 한다), 그렇다고 감시에서 빠지면
         // 등록 누락이 조용히 지나간다 — 이름을 직접 더해 그물을 유지한다
         declared.add(SpringTranslationCache.CACHE);
         declared.add(SpringSearchTermCache.CACHE);
+        declared.add(RelevanceScorer.CACHE);
 
         assertThat(configuredCacheNames())
                 .as("등록이 빠지면 Redis 기본값(JDK 직렬화·무기한)으로 떨어져 레코드를 담는 순간 "

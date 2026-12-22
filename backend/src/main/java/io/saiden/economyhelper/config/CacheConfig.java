@@ -77,9 +77,9 @@ public class CacheConfig {
                         cache(ttl.buzz(), new TypeReference<Map<String, Integer>>() {}))
                 .withCacheConfiguration(CacheNames.QUERY,
                         cache(ttl.query(), new TypeReference<List<String>>() {}))
-                // 배치 단위로 캐시한다 — 기사별로 쪼개면 배치가 깨져 Gemini 호출이 늘어난다
+                // 기사 하나에 점수 하나 — 없는 것만 모아 한 번에 묻는다(RelevanceScorer)
                 .withCacheConfiguration(CacheNames.RELEVANCE,
-                        cache(ttl.relevance(), new TypeReference<Map<String, Double>>() {}))
+                        cache(ttl.relevance(), new TypeReference<Double>() {}))
                 .withCacheConfiguration(CacheNames.UPBIT_MARKETS,
                         cache(ttl.upbitMarkets(), new TypeReference<List<UpbitMarket>>() {}))
                 // 국내 상장 종목 전부(약 4,400행). 업비트 목록과 같은 성질 — 목록이라 6시간이다

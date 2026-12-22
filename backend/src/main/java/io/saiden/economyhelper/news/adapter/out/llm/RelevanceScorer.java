@@ -8,18 +8,22 @@ import io.saiden.economyhelper.news.application.port.out.RelevanceJudge;
 import io.saiden.economyhelper.news.domain.Article;
 import io.saiden.economyhelper.news.domain.PopularityScorer;
 import io.saiden.economyhelper.shared.support.Chars;
+import io.saiden.economyhelper.shared.support.Concurrently;
 import io.saiden.economyhelper.shared.support.FailureReason;
 import io.saiden.economyhelper.shared.support.Fingerprint;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.IntFunction;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -36,11 +40,14 @@ import tools.jackson.databind.ObjectMapper;
  * 호출자가 <b>로컬 점수로 후보를 좁혀</b> 넘기고, 여기서 <b>한 번에 묶어</b> 묻는다 —
  * 브리핑은 전 매체의 후보를 모아 한 번, 검색은 검색어 하나에 한 번이다.
  *
- * <p><b>실패하면 전부 통과시킨다</b>({@link #passAll}). 후보 자체가 이미 금융 섹션 기사라
- * 걸러내지 않아도 엉뚱한 기사가 1위가 되지는 않는다.
+ * <p><b>실패하면 전부 통과시킨다</b>({@link #passAll}). 그날은 무관한 기사가 섞일 수 있지만
+ * (AP 피드는 경제 전용이 아니다) 브리핑이 통째로 비는 것보다 낫다.
  */
 @Component
 public class RelevanceScorer implements RelevanceJudge {
+
+    /** 애너테이션이 없는 캐시라 {@code CacheConfigTest}가 이 상수를 읽어 등록 누락을 잡는다. */
+    public static final String CACHE = CacheNames.RELEVANCE;
 
     private static final Logger log = LoggerFactory.getLogger(RelevanceScorer.class);
 
@@ -49,14 +56,17 @@ public class RelevanceScorer implements RelevanceJudge {
             각 제목이 **재테크(투자·자산관리)에 실질적으로 도움이 되는 뉴스**인지 0.0~1.0으로 매기세요.
 
             기준:
-            - 0.8~1.0: 금리·환율·주가·채권·원자재·암호화폐·기업 실적·통화정책·인플레이션처럼
-                       투자 판단에 바로 쓰이는 내용
-            - 0.4~0.7: 거시경제 동향, 산업 전망, 규제 변화처럼 간접적으로 영향을 주는 내용
-            - 0.0~0.3: 정치·사회·스포츠·문화, 또는 투자 판단과 무관한 기업 소식
+            - 0.8~1.0: 투자 판단에 바로 쓰이는 내용 — 금리·중앙은행, 물가·고용, 환율, 채권, 유가·원자재, 증시,
+                       주요 기업 실적·인수합병, 암호화폐 시장. AI·반도체·빅테크·클라우드의 신제품·투자·규제처럼
+                       산업과 주가를 움직이는 IT 소식도 여기다
+            - 0.4~0.7: 시장이나 업종에 미치는 경로가 제목에서 분명한 정책·무역·지정학·산업 소식
+            - 0.0~0.3: 사건·사고, 정치 공방, 스포츠·연예·문화, 생활·소비 팁, 직장 이야기, 사설·칼럼,
+                       화제성 IT 이야기, 기사가 아닌 매체 안내 페이지
 
             규칙:
-            - **입력 순서 그대로, 개수를 정확히 %d개** 돌려주세요.
-            - 설명 없이 JSON만: {"scores": [0.9, 0.2, ...]}
+            - 경제 매체에 실렸다는 이유로 점수를 올리지 마세요. 애매하면 0.3 이하입니다.
+            - **1번부터 %d번까지 빠짐없이**, 제목 앞의 번호를 키로 점수를 돌려주세요.
+            - 설명 없이 JSON만: {"scores": {"1": 0.9, "2": 0.2, ...}}
 
             제목:
             %s
@@ -80,54 +90,32 @@ public class RelevanceScorer implements RelevanceJudge {
 
             규칙:
             - 검색어가 한국어여도 영문 기사에서 같은 개념을 가리키면 관련 있는 것입니다.
-            - **입력 순서 그대로, 개수를 정확히 %d개** 돌려주세요.
-            - 설명 없이 JSON만: {"scores": [0.9, 0.2, ...]}
+            - **1번부터 %d번까지 빠짐없이**, 제목 앞의 번호를 키로 점수를 돌려주세요.
+            - 설명 없이 JSON만: {"scores": {"1": 0.9, "2": 0.2, ...}}
 
             제목:
             %s
             """;
 
-    private static final String SELF = "T(io.saiden.economyhelper.news.adapter.out.llm.RelevanceScorer)";
-
-    /** 재테크 관련도의 캐시 키 — {@link #fingerprintOf}. */
-    static final String KEY = "'finance|' + " + SELF + ".fingerprintOf(#candidates)";
-
-    /** 검색 관련도의 캐시 키 — 접은 검색어({@link #foldedQuery}) + {@link #fingerprintOf}. */
-    static final String SEARCH_KEY = "'search|' + " + SELF + ".foldedQuery(#query) + '|' + "
-            + SELF + ".fingerprintOf(#candidates)";
-
-    /**
-     * 캐시하지 않는 조건 — 빈 답과 <b>대체값</b>.
-     *
-     * <p>⚠️ 대체값({@link #passAll})을 담으면 Gemini가 한 번 막힌 대가가 <b>7일</b>이 된다 — 그동안 그 검색어·그
-     * 후보 묶음은 관련도 검사 없이 전부 통과한다. 다음 호출이 다시 물어야 한다({@code TranslationService}가
-     * 번역 실패를 안 담는 것과 같은 규칙이다).
-     */
-    static final String UNLESS = "#result.isEmpty() or #result instanceof "
-            + "T(io.saiden.economyhelper.news.adapter.out.llm.RelevanceScorer$PassAll)";
-
     private final GeminiApi api;
     private final ObjectMapper objectMapper;
+    private final CacheManager cacheManager;
 
-    public RelevanceScorer(GeminiApi api, ObjectMapper objectMapper) {
+    public RelevanceScorer(GeminiApi api, ObjectMapper objectMapper, CacheManager cacheManager) {
         this.api = api;
         this.objectMapper = objectMapper;
+        this.cacheManager = cacheManager;
     }
 
     /**
-     * 후보들의 관련도를 한 번에 매긴다.
-     *
-     * <p>배치 전체를 캐시한다 — 링크와 제목이 같은 묶음이면 같은 키다({@link #fingerprintOf}). 피드 캐시가 10분이라
-     * 그 안에 발송을 다시 트리거해도 Gemini를 또 부르지 않는다. 기사별로 캐시하면
-     * 배치가 쪼개져 호출 수가 늘어난다.
+     * 후보들의 재테크 관련도를 매긴다 — 캐시에 없는 기사만 모아 한 번에 묻는다({@link #score}).
      *
      * @return 기사 링크 → 0~1. 실패해도 예외를 던지지 않는다 — 발송이 멈추면 안 된다
      */
     @Override
-    @Cacheable(cacheNames = CacheNames.RELEVANCE, key = KEY, unless = UNLESS)
     public Map<String, Double> scoreAll(List<Article> candidates) {
-        return score(candidates, size -> PROMPT.formatted(size, titlesOf(candidates)),
-                "재테크 관련도");
+        return score(candidates, "finance|",
+                misses -> PROMPT.formatted(misses.size(), titlesOf(misses)), "재테크 관련도");
     }
 
     /**
@@ -138,26 +126,84 @@ public class RelevanceScorer implements RelevanceJudge {
      * 사용자는 검색이 엉뚱한 답을 준다고 느낀다. 매칭은 후보를 좁히는 데까지만 쓰고,
      * <b>정말 그 주제의 기사인지는 의미를 아는 쪽</b>이 판단해야 한다.
      *
-     * <p>비용은 {@link #scoreAll(List)}과 같다 — 상위 후보 몇 건을 <b>한 번에 묶어</b> 묻고,
-     * 검색어와 후보 목록이 같으면 캐시가 받는다.
+     * <p>비용은 {@link #scoreAll(List)}과 같다 — 같은 검색어로 이미 채점한 기사는 다시 묻지 않는다.
      */
     @Override
-    @Cacheable(cacheNames = CacheNames.RELEVANCE, key = SEARCH_KEY, unless = UNLESS)
     public Map<String, Double> scoreAll(List<Article> candidates, String query) {
-        return score(candidates, size -> SEARCH_PROMPT.formatted(query, size, titlesOf(candidates)),
+        return score(candidates, "search|" + foldedQuery(query) + "|",
+                misses -> SEARCH_PROMPT.formatted(query, misses.size(), titlesOf(misses)),
                 "'" + query + "' 관련도");
     }
 
-    private Map<String, Double> score(List<Article> candidates,
-                                      IntFunction<String> prompt, String what) {
-        if (candidates.isEmpty()) {
-            return Map.of();
+    /**
+     * 캐시에 있는 점수는 그대로 쓰고 <b>없는 기사만 묶어 Gemini를 한 번</b> 부른다.
+     *
+     * <p>묶음째 캐시하던 때는 기사 하나만 새로 떠도 후보 전체를 다시 물었다. 호출 횟수는 그때와 같이 최대
+     * 한 번이고, 전부 캐시에 있으면 0번이다.
+     *
+     * <p>끝내 점수를 모르는 기사는 뺀다. 다만 아는 것이 절반도 안 되면 고장으로 보고 전부 통과시킨다 —
+     * 그대로 믿으면 브리핑이 거의 빈다.
+     */
+    private Map<String, Double> score(List<Article> candidates, String keyPrefix,
+                                      Function<List<Article>, String> prompt, String what) {
+        List<Optional<Double>> cached = Concurrently.map(candidates, article -> find(keyPrefix + fingerprintOf(article)));
+        Map<String, Double> known = new HashMap<>();
+        List<Article> misses = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            Article article = candidates.get(i);
+            cached.get(i).ifPresentOrElse(score -> known.put(article.link(), score), () -> misses.add(article));
+        }
+        if (misses.isEmpty()) {
+            return known;
+        }
+
+        try {
+            Map<Article, Double> fresh = byLlm(misses, prompt.apply(misses));
+            fresh.forEach((article, score) -> known.put(article.link(), score));
+            Concurrently.map(List.copyOf(fresh.entrySet()), entry -> {
+                put(keyPrefix + fingerprintOf(entry.getKey()), entry.getValue());
+                return Boolean.TRUE;
+            });
+        } catch (Exception e) {
+            log.error("[relevance] {} LLM 채점 실패: {}", what, FailureReason.of(e));
+        }
+
+        if (known.size() * 2 < candidates.size()) {
+            log.error("[relevance] {} 후보 {}건 중 {}건만 점수가 있습니다 — 전부 통과시킵니다",
+                    what, candidates.size(), known.size());
+            return passAll(candidates);
+        }
+        if (known.size() < candidates.size()) {
+            log.warn("[relevance] {} 후보 {}건 중 {}건만 점수가 있습니다 — 나머지는 뺍니다",
+                    what, candidates.size(), known.size());
+        }
+        return known;
+    }
+
+    /** ⚠️ 캐시를 직접 부르므로 {@code CacheErrorConfig}를 안 탄다 — Redis 장애를 여기서 미스로 바꾼다. */
+    private Optional<Double> find(String key) {
+        Cache cache = cacheManager.getCache(CACHE);
+        if (cache == null) {
+            return Optional.empty();
         }
         try {
-            return byLlm(candidates, prompt.apply(candidates.size()));
-        } catch (Exception e) {
-            log.error("[relevance] {} LLM 채점 실패 — 전부 통과시킵니다: {}", what, FailureReason.of(e));
-            return passAll(candidates);
+            return Optional.ofNullable(cache.get(key, Double.class));
+        } catch (RuntimeException e) {
+            log.warn("[cache] {} 읽기 실패 — 다시 채점합니다: {}", CACHE, FailureReason.of(e));
+            return Optional.empty();
+        }
+    }
+
+    /** 담기 실패는 건너뛴다 — 점수는 이미 나왔다. */
+    private void put(String key, Double score) {
+        Cache cache = cacheManager.getCache(CACHE);
+        if (cache == null) {
+            return;
+        }
+        try {
+            cache.put(key, score);
+        } catch (RuntimeException e) {
+            log.warn("[cache] {} 쓰기 실패 — 담지 않습니다: {}", CACHE, FailureReason.of(e));
         }
     }
 
@@ -167,32 +213,30 @@ public class RelevanceScorer implements RelevanceJudge {
                 .collect(Collectors.joining("\n"));
     }
 
-    private Map<String, Double> byLlm(List<Article> candidates, String prompt) {
+    /** @return 채점된 기사만 — 답에서 빠진 번호는 담지 않는다 */
+    private Map<Article, Double> byLlm(List<Article> articles, String prompt) {
         Scores parsed = LlmJson.read(objectMapper, api.generate(prompt), Scores.class);
-
-        if (parsed == null || parsed.scores() == null || parsed.scores().size() != candidates.size()) {
-            // 개수가 어긋나면 어느 점수가 어느 기사인지 알 수 없다. 짝을 잘못 맞추느니 폴백이 낫다
-            throw new IllegalStateException("관련도 응답 개수가 맞지 않습니다: 기대 "
-                    + candidates.size() + ", 실제 "
-                    + (parsed == null || parsed.scores() == null ? "없음" : parsed.scores().size()));
+        if (parsed == null || parsed.scores() == null) {
+            throw new IllegalStateException("관련도 응답에 scores가 없습니다");
         }
-
-        Map<String, Double> byLink = new HashMap<>();
-        for (int i = 0; i < candidates.size(); i++) {
-            Double score = parsed.scores().get(i);
-            byLink.put(candidates.get(i).link(), score == null ? 0.0 : PopularityScorer.clamp(score));
+        Map<Article, Double> scored = new HashMap<>();
+        for (int i = 0; i < articles.size(); i++) {
+            Double score = parsed.scores().get(i + 1);
+            if (score != null) {
+                scored.put(articles.get(i), PopularityScorer.clamp(score));
+            }
         }
-        return byLink;
+        return scored;
     }
 
     /**
-     * 폴백 — <b>전부 통과시킨다.</b>
+     * 폴백 — <b>전부 통과시킨다.</b> 담지 않는다 — 담으면 일시 실패가 7일 남는다.
      *
-     * <p>키워드 사전으로 내려가지 않는다. <b>피드를 전부 금융·코인 섹션으로 좁혀 뒀기 때문</b>이다 —
-     * 후보 자체가 이미 재테크 기사라 「EU 국경 검사로 공항 대기줄」 같은 기사가 섞이지 않는다.
+     * <p>키워드 사전으로 내려가지 않는다. 낱말로는 주제를 가릴 수 없다(클래스 주석). 대가로
+     * 경제 전용이 아닌 AP 피드의 무관한 기사가 섞일 수 있다(2026-12-22 실측, ADR-0015).
      */
     private static Map<String, Double> passAll(List<Article> candidates) {
-        Map<String, Double> byLink = new PassAll();
+        Map<String, Double> byLink = new HashMap<>();
         for (Article article : candidates) {
             byLink.put(article.link(), 1.0);
         }
@@ -200,18 +244,13 @@ public class RelevanceScorer implements RelevanceJudge {
     }
 
     /**
-     * 후보 묶음의 지문 — <b>링크와 제목</b>을 순서대로 넣는다.
+     * 기사의 지문 — <b>링크와 제목</b>이다.
      *
      * <p>채점하는 것은 제목이다. 링크만 넣으면 매체가 같은 URL 아래 제목을 고쳤을 때(CNBC가 그런다)
-     * 옛 제목의 점수가 새 제목에 TTL 내내 붙는다 — 틀린 값이다({@code NewsFacade.requestOf}가 번역 키에
-     * 지문을 넣는 것과 같은 이유). 판 번호는 안 올린다 — 담는 값의 모양은 그대로이고, 옛 키(링크 목록)는
-     * 새 키와 겹치지 않아 아무도 안 읽은 채 TTL 뒤 사라진다.
+     * 옛 제목의 점수가 새 제목에 TTL 내내 붙는다 — 틀린 값이다.
      */
-    public static String fingerprintOf(List<Article> candidates) {
-        String text = candidates.stream()
-                .map(candidate -> candidate.link() + "\n" + candidate.title() + "\n")
-                .collect(Collectors.joining());
-        return Fingerprint.of(text, 16);
+    private static String fingerprintOf(Article article) {
+        return Fingerprint.of(article.link() + "\n" + article.title(), 16);
     }
 
     /**
@@ -219,14 +258,11 @@ public class RelevanceScorer implements RelevanceJudge {
      *
      * <p>⚠️ 기호는 지우지 않는다. 지우면 {@code S&P}와 {@code SP}가 한 키가 되어 남의 점수를 받는다.
      */
-    public static String foldedQuery(String query) {
+    private static String foldedQuery(String query) {
         return Chars.collapseSpaces(query.toLowerCase(Locale.ROOT));
     }
 
-    /** 대체값임을 타입으로 표시한다 — 값만 봐서는 LLM이 전부 1.0을 준 것과 구별되지 않는다. */
-    static final class PassAll extends HashMap<String, Double> {
-    }
-
+    /** @param scores 제목 번호(1부터) → 점수. 번호로 받아야 하나가 빠져도 나머지의 짝이 밀리지 않는다 */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Scores(List<Double> scores) {}
+    record Scores(Map<Integer, Double> scores) {}
 }

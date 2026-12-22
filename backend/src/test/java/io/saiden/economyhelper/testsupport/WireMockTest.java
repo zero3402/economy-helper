@@ -34,7 +34,8 @@ public abstract class WireMockTest {
 
     @BeforeAll
     static void startWireMock(TestInfo info) {
-        WireMockConfiguration options = WireMockConfiguration.options().dynamicPort();
+        // 0.0.0.0으로 띄우면 다른 프로그램이 127.0.0.1에서 이미 듣는 포트를 받을 수 있고, 그때 localhost 요청은 그쪽으로 간다
+        WireMockConfiguration options = WireMockConfiguration.options().bindAddress("127.0.0.1").dynamicPort();
         WireMockOptions custom = info.getTestClass()
                 .map(type -> type.getAnnotation(WireMockOptions.class)).orElse(null);
         if (custom != null && custom.http2PlainDisabled()) {

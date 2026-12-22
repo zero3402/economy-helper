@@ -193,7 +193,7 @@ public record EconomyHelperProperties(
                          List<Index> indices, List<String> stocks, List<String> cryptos,
                          List<UsSymbol> usSymbols,
                          @DefaultValue("24h") Duration window,
-                         @DefaultValue("8") int llmCandidates,
+                         @DefaultValue("20") int llmCandidates,
                          @DefaultValue("0.4") double relevanceThreshold,
                          @DefaultValue("5") int searchResults,
                          @DefaultValue("5") int cryptoResults,

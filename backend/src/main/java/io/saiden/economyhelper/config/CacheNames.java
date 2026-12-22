@@ -80,8 +80,8 @@ public final class CacheNames {
      */
     public static final String QUERY = "query-v2";
 
-    /** 기사 관련도. 7일 — 배치 단위다. 기사별로 쪼개면 Gemini 호출이 늘어난다. */
-    public static final String RELEVANCE = "relevance";
+    /** 기사 관련도. 7일 — 기사마다 하나다. <b>v2</b> — 채점 기준이 바뀌었고, 묶음(Map) 대신 점수 하나를 담는다. */
+    public static final String RELEVANCE = "relevance-v2";
 
     /** 업비트 원화 마켓 목록. 6시간 — 상장·폐지는 드물다. */
     public static final String UPBIT_MARKETS = "upbit-markets";

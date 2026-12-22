@@ -415,7 +415,7 @@ class NewsServiceTest {
         private final List<List<Article>> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
 
         private RecordingJudge() {
-            super(null, null);
+            super(null, null, null);
         }
 
         @Override
@@ -428,7 +428,7 @@ class NewsServiceTest {
 
     /** 검색어와 무관하다고 답하는 LLM — 매칭은 됐지만 스쳐 지나간 기사의 상황이다. */
     private static RelevanceScorer rejectingSearchScorer() {
-        return new RelevanceScorer(null, null) {
+        return new RelevanceScorer(null, null, null) {
             @Override
             public Map<String, Double> scoreAll(List<Article> candidates) {
                 return candidates.stream().collect(
@@ -547,11 +547,16 @@ class NewsServiceTest {
      * 실제 LLM 경로는 {@code RelevanceScorerTest}가 따로 본다.
      */
     private static RelevanceScorer passAll() {
-        return new RelevanceScorer(null, null) {
+        return new RelevanceScorer(null, null, null) {
             @Override
             public Map<String, Double> scoreAll(List<Article> candidates) {
                 return candidates.stream().collect(java.util.stream.Collectors.toMap(
                         Article::link, article -> 1.0, (x, y) -> x));
+            }
+
+            @Override
+            public Map<String, Double> scoreAll(List<Article> candidates, String query) {
+                return scoreAll(candidates);
             }
         };
     }

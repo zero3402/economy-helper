@@ -123,7 +123,7 @@ public class NewsService {
                 .toList();
         // 2) 전 매체의 후보를 모아 재테크 관련도를 **한 번에** 매긴다 — 매체마다 물으면 브리핑 한 번이 Gemini 한도
         //    (60초에 12회)를 매체 수만큼 쓴다. 두 피드에 실린 같은 기사는 한 번만 묻는다(점수는 링크로 되찾는다).
-        //    LLM이 실패하면 **전 매체가** 전부 통과다 — 피드가 이미 금융 전용이고, 한 매체만 통과해 그 매체가
+        //    LLM이 실패하면 **전 매체가** 전부 통과다 — 무관한 기사가 섞일 수 있지만, 한 매체만 통과해 그 매체가
         //    브리핑을 차지하는 것보다 고르게 번지는 쪽이 낫다. 대체값은 캐시되지 않아 다음 틱이 다시 묻는다
         Map<String, Double> relevance = relevanceJudge.scoreAll(
                 distinctByLink(candidatesBySource.stream().flatMap(List::stream).toList(), Article::link));

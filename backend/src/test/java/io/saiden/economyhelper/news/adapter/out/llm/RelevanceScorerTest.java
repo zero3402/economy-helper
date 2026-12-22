@@ -12,6 +12,10 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.concurrent.ConcurrentMapCache;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -21,14 +25,15 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <ol>
  *   <li><b>호출을 한 번으로 묶는다</b> — 기사마다 물으면 무료 티어를 태운다
- *   <li><b>실패해도 발송을 막지 않는다</b> — 전부 통과시킨다. 피드가 전부 금융 섹션이라
- *       후보 자체가 재테크 기사다
+ *   <li><b>실패해도 발송을 막지 않는다</b> — 전부 통과시킨다
  * </ol>
  */
 class RelevanceScorerTest {
 
     private static final Instant NOW = Instant.parse("2026-08-12T00:00:00Z");
     private static final ObjectMapper MAPPER = JsonMapper.builder().build();
+
+    private final CacheManager caches = new ConcurrentMapCacheManager();
 
     private static Article article(int rank, String title) {
         return new Article(NewsSource.CNBC, title, "본문", "https://example.com/" + rank, NOW, rank);
@@ -42,9 +47,9 @@ class RelevanceScorerTest {
     @Test
     @DisplayName("후보 전체를 한 번의 호출로 채점한다 — 기사마다 물으면 무료 티어를 태운다")
     void scoresWholeBatchInOneCall() {
-        RecordingApi api = new RecordingApi("{\"scores\":[0.95,0.1,0.8]}");
+        RecordingApi api = new RecordingApi("{\"scores\":{\"1\":0.95,\"2\":0.1,\"3\":0.8}}");
 
-        Map<String, Double> scores = new RelevanceScorer(api, MAPPER).scoreAll(CANDIDATES);
+        Map<String, Double> scores = new RelevanceScorer(api, MAPPER, caches).scoreAll(CANDIDATES);
 
         assertThat(api.calls).hasValue(1);
         assertThat(scores).hasSize(3);
@@ -53,11 +58,11 @@ class RelevanceScorerTest {
     }
 
     @Test
-    @DisplayName("입력 순서대로 짝을 맞춘다 — 어긋나면 엉뚱한 기사가 1위가 된다")
-    void mapsScoresInInputOrder() {
-        RecordingApi api = new RecordingApi("{\"scores\":[0.1,0.2,0.9]}");
+    @DisplayName("번호로 짝을 맞춘다 — 어긋나면 엉뚱한 기사가 1위가 된다")
+    void mapsScoresByNumber() {
+        RecordingApi api = new RecordingApi("{\"scores\":{\"1\":0.1,\"2\":0.2,\"3\":0.9}}");
 
-        Map<String, Double> scores = new RelevanceScorer(api, MAPPER).scoreAll(CANDIDATES);
+        Map<String, Double> scores = new RelevanceScorer(api, MAPPER, caches).scoreAll(CANDIDATES);
 
         assertThat(scores.get("https://example.com/2")).isEqualTo(0.9);
     }
@@ -65,26 +70,38 @@ class RelevanceScorerTest {
     @Test
     @DisplayName("객체를 배열로 감싸 온 답도 읽는다 — Gemini가 가끔 [{…}]로 주고, 못 읽으면 전부 통과가 된다")
     void readsAnAnswerWrappedInAnArray() {
-        RecordingApi api = new RecordingApi("[{\"scores\":[0.95,0.1,0.8]}]");
+        RecordingApi api = new RecordingApi("[{\"scores\":{\"1\":0.95,\"2\":0.1,\"3\":0.8}}]");
 
-        Map<String, Double> scores = new RelevanceScorer(api, MAPPER).scoreAll(CANDIDATES);
+        Map<String, Double> scores = new RelevanceScorer(api, MAPPER, caches).scoreAll(CANDIDATES);
 
         assertThat(scores.get("https://example.com/1")).isEqualTo(0.1);
-        assertThat(unless(scores)).as("진짜 점수다 — 대체값이 아니다").isFalse();
     }
 
     @Test
-    @DisplayName("응답 개수가 다르면 폴백한다 — 짝을 잘못 맞추면 엉뚱한 기사가 1위가 된다")
-    void fallsBackWhenCountMismatches() {
-        RecordingApi api = new RecordingApi("{\"scores\":[0.9,0.1]}");   // 3개인데 2개만 왔다
+    @DisplayName("점수가 빠진 기사만 뺀다 — 하나 빠졌다고 전부 통과시키면 무관한 기사가 쏟아진다")
+    void dropsOnlyTheArticleWithoutAScore() {
+        RecordingApi api = new RecordingApi("{\"scores\":{\"1\":0.9,\"3\":0.8,\"4\":1.0}}");   // 2번이 없고 4번은 없는 기사다
 
-        Map<String, Double> scores = new RelevanceScorer(api, MAPPER).scoreAll(CANDIDATES);
+        Map<String, Double> scores = new RelevanceScorer(api, MAPPER, caches).scoreAll(CANDIDATES);
+
+        assertThat(scores).containsOnly(
+                Map.entry("https://example.com/0", 0.9),
+                Map.entry("https://example.com/2", 0.8));
+    }
+
+    @Test
+    @DisplayName("절반도 채점하지 못한 답은 고장이다 — 믿으면 브리핑이 거의 빈다")
+    void fallsBackWhenMostScoresAreMissing() {
+        RecordingApi api = new RecordingApi("{\"scores\":{\"1\":0.9}}");
+
+        Map<String, Double> scores = new RelevanceScorer(api, MAPPER, caches).scoreAll(CANDIDATES);
 
         assertThat(scores).hasSize(3).allSatisfy((link, score) -> assertThat(score).isEqualTo(1.0));
+        assertThat(cachedCount()).as("받은 진짜 점수 하나만 담는다 — 대체값은 담지 않는다").isEqualTo(1);
     }
 
     @Test
-    @DisplayName("Gemini가 죽으면 전부 통과시킨다 — 피드가 이미 금융 전용이라 걸러낼 필요가 없다")
+    @DisplayName("Gemini가 죽으면 전부 통과시킨다 — 브리핑이 통째로 비는 것보다 낫다")
     void passesAllWhenLlmFails() {
         GeminiApi exploding = new RecordingApi(null) {
             @Override
@@ -93,61 +110,97 @@ class RelevanceScorerTest {
             }
         };
 
-        Map<String, Double> scores = new RelevanceScorer(exploding, MAPPER).scoreAll(CANDIDATES);
+        Map<String, Double> scores = new RelevanceScorer(exploding, MAPPER, caches).scoreAll(CANDIDATES);
 
-        // 임계값(0.4)을 넘겨 발송이 멈추지 않아야 한다. 후보 자체가 금융 섹션 피드에서 왔다
+        // 임계값(0.4)을 넘겨 발송이 멈추지 않아야 한다
         assertThat(scores).hasSize(3).allSatisfy((link, score) -> assertThat(score).isEqualTo(1.0));
-        assertThat(unless(scores)).as("대체값은 캐시하지 않는다 — 담으면 7일 동안 관련도 검사가 꺼진다").isTrue();
+        assertThat(cachedCount()).as("대체값은 담지 않는다 — 담으면 7일 동안 관련도 검사가 꺼진다").isZero();
     }
 
     @Test
-    @DisplayName("LLM이 매긴 점수는 담는다 — 캐시 조건이 대체값만 거른다")
-    void cachesRealScores() {
-        assertThat(unless(Map.of("https://a", 0.9))).isFalse();
-        assertThat(unless(Map.of())).isTrue();
+    @DisplayName("이미 채점한 기사는 다시 묻지 않는다 — 새로 뜬 기사만 묻고, 다 있으면 부르지 않는다")
+    void asksOnlyForArticlesNotScoredYet() {
+        RecordingApi first = new RecordingApi("{\"scores\":{\"1\":0.95,\"2\":0.1}}");
+        new RelevanceScorer(first, MAPPER, caches).scoreAll(CANDIDATES.subList(0, 2));
+
+        RecordingApi second = new RecordingApi("{\"scores\":{\"1\":0.8}}");
+        RelevanceScorer scorer = new RelevanceScorer(second, MAPPER, caches);
+
+        assertThat(scorer.scoreAll(CANDIDATES)).containsOnly(
+                Map.entry("https://example.com/0", 0.95),
+                Map.entry("https://example.com/1", 0.1),
+                Map.entry("https://example.com/2", 0.8));
+        assertThat(second.lastPrompt).contains("1. Dollar strength").doesNotContain("Fed signals");
+
+        scorer.scoreAll(CANDIDATES);
+        assertThat(second.calls).as("두 번째는 전부 캐시에 있다").hasValue(1);
     }
 
     @Test
-    @DisplayName("같은 링크라도 제목이 바뀌면 키가 바뀐다 — 채점한 것은 제목이라 옛 점수를 새 제목에 달면 틀린 값이다")
-    void keysOnTheTitleNotOnlyTheLink() {
-        List<Article> edited = List.of(
-                article(0, "Fed signals caution on rate cuts"),
-                article(1, "Airport queues ease as EU border checks settle"),
-                article(2, "Dollar strength pressures emerging markets"));
+    @DisplayName("Gemini가 죽어도 절반 이상 채점돼 있으면 그 점수로 거른다 — 새 기사만 빠진다")
+    void keepsKnownScoresWhenTheLlmFails() {
+        new RelevanceScorer(new RecordingApi("{\"scores\":{\"1\":0.95,\"2\":0.1}}"), MAPPER, caches)
+                .scoreAll(CANDIDATES.subList(0, 2));
 
-        assertThat(key(RelevanceScorer.KEY, CANDIDATES, null))
-                .isEqualTo(key(RelevanceScorer.KEY, List.copyOf(CANDIDATES), null))
-                .isNotEqualTo(key(RelevanceScorer.KEY, edited, null));
+        assertThat(new RelevanceScorer(new RecordingApi("고장"), MAPPER, caches).scoreAll(CANDIDATES))
+                .containsOnly(Map.entry("https://example.com/0", 0.95), Map.entry("https://example.com/1", 0.1));
     }
 
     @Test
-    @DisplayName("검색 키는 검색어의 대소문자·공백만 접는다 — 기호는 지키고(S&P ≠ SP) 재테크 채점 키와 섞이지 않는다")
-    void foldsOnlyCaseAndSpacesOfTheQuery() {
-        assertThat(key(RelevanceScorer.SEARCH_KEY, CANDIDATES, " Rate  Cuts "))
-                .isEqualTo(key(RelevanceScorer.SEARCH_KEY, CANDIDATES, "rate cuts"))
-                .isNotEqualTo(key(RelevanceScorer.SEARCH_KEY, CANDIDATES, "ratecuts"))
-                .isNotEqualTo(key(RelevanceScorer.KEY, CANDIDATES, null));
-        assertThat(key(RelevanceScorer.SEARCH_KEY, CANDIDATES, "S&P"))
-                .isNotEqualTo(key(RelevanceScorer.SEARCH_KEY, CANDIDATES, "SP"));
+    @DisplayName("같은 링크라도 제목이 바뀌면 다시 묻는다 — 채점한 것은 제목이라 옛 점수를 새 제목에 달면 틀린 값이다")
+    void asksAgainWhenTheTitleChanges() {
+        RecordingApi api = new RecordingApi("{\"scores\":{\"1\":0.5}}");
+        RelevanceScorer scorer = new RelevanceScorer(api, MAPPER, caches);
+
+        scorer.scoreAll(List.of(article(1, "Airport queues double")));
+        scorer.scoreAll(List.of(article(1, "Airport queues ease")));
+
+        assertThat(api.calls).hasValue(2);
     }
 
-    /** {@code @Cacheable(key = ...)}를 스프링이 평가하는 그대로 — 식이 틀리면 여기서 깨진다. */
-    private static Object key(String expression, List<Article> candidates, String query) {
-        org.springframework.expression.spel.support.StandardEvaluationContext context =
-                new org.springframework.expression.spel.support.StandardEvaluationContext();
-        context.setVariable("candidates", candidates);
-        context.setVariable("query", query);
-        return new org.springframework.expression.spel.standard.SpelExpressionParser()
-                .parseExpression(expression).getValue(context);
+    @Test
+    @DisplayName("검색 점수는 검색어의 대소문자·공백만 접어 나눠 쓴다 — 기호는 지키고(S&P ≠ SP) 재테크 점수와 섞이지 않는다")
+    void sharesSearchScoresOnlyForTheSameQuery() {
+        RecordingApi api = new RecordingApi("{\"scores\":{\"1\":0.5}}");
+        RelevanceScorer scorer = new RelevanceScorer(api, MAPPER, caches);
+        List<Article> one = CANDIDATES.subList(0, 1);
+
+        scorer.scoreAll(one, "S&P  Index");
+        scorer.scoreAll(one, "s&p index");
+        assertThat(api.calls).as("같은 검색어다").hasValue(1);
+
+        scorer.scoreAll(one, "SP index");
+        scorer.scoreAll(one);
+        assertThat(api.calls).as("다른 검색어와 재테크 채점은 따로 묻는다").hasValue(3);
     }
 
-    /** {@code @Cacheable(unless = ...)}를 스프링이 평가하는 그대로 — 중첩 클래스 이름이 틀리면 여기서 깨진다. */
-    private static boolean unless(Map<String, Double> result) {
-        org.springframework.expression.spel.support.StandardEvaluationContext context =
-                new org.springframework.expression.spel.support.StandardEvaluationContext();
-        context.setVariable("result", result);
-        return Boolean.TRUE.equals(new org.springframework.expression.spel.standard.SpelExpressionParser()
-                .parseExpression(RelevanceScorer.UNLESS).getValue(context, Boolean.class));
+    @Test
+    @DisplayName("캐시(Redis)가 죽어도 채점은 된다")
+    void scoresWithoutAWorkingCache() {
+        CacheManager broken = new ConcurrentMapCacheManager() {
+            @Override
+            protected Cache createConcurrentMapCache(String name) {
+                return new ConcurrentMapCache(name) {
+                    @Override
+                    protected Object lookup(Object key) {
+                        throw new IllegalStateException("Redis 끊김");
+                    }
+
+                    @Override
+                    public void put(Object key, Object value) {
+                        throw new IllegalStateException("Redis 끊김");
+                    }
+                };
+            }
+        };
+        RecordingApi api = new RecordingApi("{\"scores\":{\"1\":0.9,\"2\":0.1,\"3\":0.8}}");
+
+        assertThat(new RelevanceScorer(api, MAPPER, broken).scoreAll(CANDIDATES))
+                .containsEntry("https://example.com/1", 0.1).hasSize(3);
+    }
+
+    private int cachedCount() {
+        return ((ConcurrentMapCache) caches.getCache(RelevanceScorer.CACHE)).getNativeCache().size();
     }
 
     @Test
@@ -155,16 +208,16 @@ class RelevanceScorerTest {
     void fallsBackOnGarbageResponse() {
         RecordingApi api = new RecordingApi("죄송합니다, 채점할 수 없습니다");
 
-        assertThat(new RelevanceScorer(api, MAPPER).scoreAll(CANDIDATES))
+        assertThat(new RelevanceScorer(api, MAPPER, caches).scoreAll(CANDIDATES))
                 .hasSize(3);
     }
 
     @Test
     @DisplayName("0~1을 벗어난 값은 잘라낸다 — 가중 합이 망가지면 안 된다")
     void clampsOutOfRangeScores() {
-        RecordingApi api = new RecordingApi("{\"scores\":[1.7,-0.5,0.5]}");
+        RecordingApi api = new RecordingApi("{\"scores\":{\"1\":1.7,\"2\":-0.5,\"3\":0.5}}");
 
-        Map<String, Double> scores = new RelevanceScorer(api, MAPPER).scoreAll(CANDIDATES);
+        Map<String, Double> scores = new RelevanceScorer(api, MAPPER, caches).scoreAll(CANDIDATES);
 
         assertThat(scores.get("https://example.com/0")).isEqualTo(1.0);
         assertThat(scores.get("https://example.com/1")).isEqualTo(0.0);
@@ -173,16 +226,17 @@ class RelevanceScorerTest {
     @Test
     @DisplayName("후보가 없으면 호출하지 않는다")
     void skipsCallWhenNoCandidates() {
-        RecordingApi api = new RecordingApi("{\"scores\":[]}");
+        RecordingApi api = new RecordingApi("{\"scores\":{}}");
 
-        assertThat(new RelevanceScorer(api, MAPPER).scoreAll(List.of())).isEmpty();
+        assertThat(new RelevanceScorer(api, MAPPER, caches).scoreAll(List.of())).isEmpty();
         assertThat(api.calls).hasValue(0);
     }
 
-    /** 프롬프트가 실제로 어떻게 나가는지는 여기서 보지 않는다 — 호출 횟수와 파싱만 본다. */
+    /** 호출 횟수와 마지막 프롬프트를 기록한다. */
     private static class RecordingApi extends GeminiApi {
         private final String response;
         private final AtomicInteger calls = new AtomicInteger();
+        private String lastPrompt;
 
         RecordingApi(String response) {
             super(RestClient.builder(), TestProperties.offline());
@@ -192,6 +246,7 @@ class RelevanceScorerTest {
         @Override
         public String generate(String prompt) {
             calls.incrementAndGet();
+            lastPrompt = prompt;
             return response;
         }
     }

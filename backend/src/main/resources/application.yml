@@ -212,11 +212,12 @@ economy-helper:
     # 어느 매체도 조회수/댓글 수를 공개하지 않아 공개 신호로 인기도를 근사한다.
     # 합이 1일 필요는 없다 — PopularityScorer가 합으로 나눠 정규화하므로 비율만 맞으면 된다.
     weights:
-      feed-rank: 0.35      # RSS 노출 순서 = 편집자가 매긴 우선순위
-      recency: 0.25
+      feed-rank: 0.25      # RSS 노출 순서 = 편집자가 매긴 우선순위
+      recency: 0.20
       # 네 항 중 유일하게 "주제"를 아는 항이다. 정기 발송에서는 LLM이 매긴 재테크 관련도,
       # /news 검색에서는 검색어와의 매칭도가 여기 들어간다.
-      keyword-match: 0.25
+      # 가장 크게 둔다 — 0.25일 때는 피드 맨 위의 무관한 기사가 금리·유가 기사를 이겼다
+      keyword-match: 0.40
       buzz: 0.15           # Hacker News 실측 (points + num_comments)
     recency-half-life: 6h
     hacker-news:
@@ -240,7 +241,7 @@ economy-helper:
     translation: 7d        # 같은 기사를 두 번 번역하지 않는다 (무료 티어 절약)
     buzz: 1h               # HN 반응은 천천히 쌓인다. 매 랭킹마다 조회할 이유가 없다
     query: 30d             # '비트코인'→bitcoin 대응은 낡지 않는다. 토큰 단위라 적중률도 높다
-    relevance: 7d          # 기사는 바뀌지 않는다. 배치 단위로 캐시해 재트리거 때 Gemini를 또 부르지 않는다
+    relevance: 7d          # 기사는 바뀌지 않는다. 기사마다 담아 새로 뜬 기사만 Gemini에 묻는다
     upbit-markets: 6h      # 신규 상장·상장폐지는 드물다. 이게 없으면 /crypto 한 번에 조회가 두 번 나간다
     kr-listings: 6h        # KIS 종목 마스터(국내 상장 전부). 파일이 하루 한 번 07:40 갱신된다 — 목록은 6h
     crypto-price: 10s      # 시세다. 길게 잡으면 거짓말이 된다. 연타와 초당 10회 제한을 막는 정도만
@@ -362,14 +363,15 @@ economy-helper:
     # 몇 건뿐이면 사용자가 할 수 있는 일이 검색어를 바꿔 다시 치는 것밖에 없었다.
     # 텔레그램은 메시지당 미리보기를 하나만 붙이므로 기사마다 통을 쪼갠다.
     search-results: 5
-    # 브리핑 뉴스의 무리별 건수 — 코인과 경제를 따로 채운다(NewsCategory).
+    # 브리핑 뉴스의 무리별 건수 — 코인과 경제를 따로 채운다(NewsCategory). IT 기사는 경제 자리에서 겨룬다.
     # 통틀어 상위 N건이던 때는 코인 기사가 금융 일반 피드에 거의 안 실려 코인 뉴스가
     # 하루도 안 나가는 날이 있었다. 모자란 무리는 다른 무리로 메우지 않는다 —
     # 코인이 3건뿐인 날은 8건이 나간다.
     crypto-results: 5
     economy-results: 5
     # 매체별로 LLM에 넘길 후보 수. 전부 넣으면 무료 티어를 태우고, 너무 좁히면 진짜 기사가 빠진다
-    llm-candidates: 8
+    # 8이던 때는 AP의 무관한 기사가 여덟 자리를 먹어 뒤의 경제 기사가 채점도 못 받았다(ADR-0015)
+    llm-candidates: 20
     # 이 미만이면 재테크 뉴스가 아닌 것으로 보고 그 매체를 이번 발송에서 뺀다
     relevance-threshold: 0.4
     sent-history-ttl: 3d   # 발송 완료 표시 보관 기간 (중복 발송 방지)
