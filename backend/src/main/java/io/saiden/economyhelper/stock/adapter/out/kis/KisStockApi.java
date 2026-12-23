@@ -233,4 +233,17 @@ public class KisStockApi implements DomesticStockClient, UsStockClient, StockDai
             super(message);
         }
     }
+
+    /**
+     * <b>아는 종목인데 정규장이 끝난 종가를 확인하지 못했다</b> — {@link Unsupported}와 달리 「모른다」가 아니다.
+     *
+     * <p>「모른다」로 던지면 2순위 FMP가 402(요금제 밖)일 때 실제 종목이 「찾지 못했습니다」로 나간다.
+     * {@code Unsupported}처럼 {@code application.yml}의 {@code ignoreExceptions}에 적혀 있다.
+     */
+    public static final class CloseUnconfirmed extends IllegalStateException {
+
+        public CloseUnconfirmed(String message) {
+            super(message);
+        }
+    }
 }

@@ -283,6 +283,22 @@ class KisStockApiTest extends WireMockTest {
         assertThat(atNight.quote(NASDAQ).realtime()).isTrue();
     }
 
+    @Test
+    @DisplayName("장이 끝난 미국 지수는 그날의 종가다 — 오전 9시 브리핑에서 나스닥만 「지금」으로 나가 엔비디아의 (종가)와 갈렸다")
+    void marksAUsIndexClosingAfterTheSession() {
+        // KST 2026-08-19(수) 09:00 = 뉴욕 2026-08-18(화) 20:00. 뉴욕 자정까지는 봉 날짜가 「오늘」이다
+        KisStockApi morning = apiAt(Instant.parse("2026-08-19T00:00:00Z"));
+        stub(US_INDEX_PATH, """
+                {"rt_cd":"0","output1":{"prdy_ctrt":"-0.32","ovrs_nmix_prpr":"26644.91"},
+                 "output2":[{"stck_bsop_date":"20260818","ovrs_nmix_prpr":"26644.91"}]}
+                """);
+
+        StockQuote quote = morning.quote(NASDAQ);
+
+        assertThat(quote.realtime()).isFalse();
+        assertThat(quote.at()).isEqualTo(KisHeaders.startOfDay(LocalDate.of(2026, 8, 18)));
+    }
+
     // --- 미국 종목의 기준 — price-detail에는 날짜가 없어 뉴욕 정규장 달력으로 가른다 ---
 
     @Test
@@ -904,14 +920,15 @@ class KisStockApiTest extends WireMockTest {
     }
 
     @Test
-    @DisplayName("값이 온 거래소의 일봉이 비어 있으면 종가를 확인하지 못한다 — 정규장 밖이면 Unsupported로 던진다(브레이커는 세지 않는다)")
+    @DisplayName("값이 온 거래소의 일봉이 비어 있으면 종가를 확인하지 못한다 — KIS가 아는 종목이라 「못 찾음」이 아니다")
     void throwsWhenTheAnsweringExchangeHasNoBars() {
         KisStockApi weekend = apiAt(Instant.parse("2026-08-22T11:00:00Z"));
         stubUsStock();
         stub(US_STOCK_SERIES_PATH, """
                 {"rt_cd":"0","msg_cd":"MCA00000","msg1":"정상처리 되었습니다.","output2":[]}""");
 
-        assertThatThrownBy(() -> weekend.quote(APPLE)).isInstanceOf(KisStockApi.Unsupported.class);
+        // NotFound로 던지면 2순위 FMP가 402(요금제 밖)일 때 실제 종목이 「찾지 못했습니다」로 나간다
+        assertThatThrownBy(() -> weekend.quote(APPLE)).isNotInstanceOf(StockClient.NotFound.class);
         server.verify(1, getRequestedFor(urlPathEqualTo(US_STOCK_SERIES_PATH)));
     }
 

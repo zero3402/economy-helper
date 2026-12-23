@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import io.saiden.economyhelper.config.EconomyHelperProperties;
 import io.saiden.economyhelper.stock.adapter.out.fmp.FmpApi.FmpQuote;
+import io.saiden.economyhelper.stock.application.port.out.StockClient;
 import io.saiden.economyhelper.testsupport.TestProperties;
 import io.saiden.economyhelper.testsupport.WireMockTest;
 import org.junit.jupiter.api.BeforeEach;
@@ -98,7 +99,17 @@ class FmpApiTest extends WireMockTest {
 
         assertThatThrownBy(() -> api.quote("005930.KS"))
                 .hasMessageContaining("요금제")
-                .hasMessageNotContaining(API_KEY);
+                .hasMessageNotContaining(API_KEY)
+                .as("다시 물어도 같은 답이다 — 장애로 세면 없는 종목이 영영 「잠시 후 다시」가 된다")
+                .isInstanceOf(StockClient.NotFound.class);
+    }
+
+    @Test
+    @DisplayName("403은 「모른다」가 아니다 — 키가 잘못돼도 오는 답이라 장애로 알린다")
+    void keepsForbiddenAsAnOutage() {
+        server.stubFor(get(urlPathEqualTo(PATH)).willReturn(aResponse().withStatus(403)));
+
+        assertThatThrownBy(() -> api.quote("AAPL")).isNotInstanceOf(StockClient.NotFound.class);
     }
 
     @Test

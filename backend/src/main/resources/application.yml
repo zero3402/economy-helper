@@ -673,6 +673,7 @@ resilience4j:
           - io.github.resilience4j.ratelimiter.RequestNotPermitted
           - io.saiden.economyhelper.infrastructure.kis.KisThrottle$Congested
           - io.saiden.economyhelper.stock.adapter.out.kis.KisStockApi$Unsupported
+          - io.saiden.economyhelper.stock.adapter.out.kis.KisStockApi$CloseUnconfirmed
       # ⚠️ **전망(목표주가·배당)은 시세와 브레이커를 나눈다** — 전망은 보충이라, 그 실패가 답 자체인 시세를
       #    끊으면 안 된다(「보충이 폴백을 죽이는」 모양).
       #    OverRateLimit(재시도까지 쓴 EGW00201)은 세지 않는다 — 세면 KIS가 몰리는 브리핑에서 열려 나머지 종목의
@@ -700,6 +701,11 @@ resilience4j:
         baseConfig: default
       fmp:
         baseConfig: default
+        # 요금제 밖 심볼(402)은 「모른다」다 — 세면 그런 검색 몇 번에 미국 지수의 예비까지 막힌다.
+        # ⚠️ 아래 목록이 configs.default의 것을 덮어쓴다 — 위 default 블록 주석 참조
+        ignoreExceptions:
+          - io.github.resilience4j.ratelimiter.RequestNotPermitted
+          - io.saiden.economyhelper.stock.application.port.out.StockClient$NotFound
       # ⚠️ FMP도 시세와 전망을 나눈다 — 무료 티어가 심볼별 허용목록이라 PATH·ORCL의 전망은 늘 402다. 하나로 묶으면
       #    그 402가 브레이커를 열어 미국 시세의 2순위까지 막는다
       fmpOutlook:

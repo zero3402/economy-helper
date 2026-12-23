@@ -437,6 +437,18 @@ class ResilienceConfigTest {
     }
 
     @Test
+    @DisplayName("FMP의 「모르는 심볼」은 브레이커를 열지 않는다 — 요금제 밖 심볼 몇 번에 미국 지수의 예비까지 막힌다")
+    void anUnknownFmpSymbolDoesNotOpenTheBreaker() {
+        CircuitBreaker breaker = registry.circuitBreaker("fmp");
+        long before = breaker.getMetrics().getNumberOfFailedCalls();
+
+        breaker.onError(0, java.util.concurrent.TimeUnit.MILLISECONDS,
+                new io.saiden.economyhelper.stock.application.port.out.StockClient.NotFound("요금제 밖 심볼"));
+
+        assertThat(breaker.getMetrics().getNumberOfFailedCalls()).isEqualTo(before);
+    }
+
+    @Test
     @DisplayName("KIS의 「우리 잘못」 둘은 브레이커를 열지 않는다 — 리미터를 걷어낸 자리에 같은 보호가 있어야 한다")
     void kisOwnFaultsDoNotOpenTheBreaker() {
         // ⚠️ KIS는 resilience4j 리미터 대신 KisThrottle을 쓰므로 거절이 RequestNotPermitted가
@@ -468,6 +480,9 @@ class ResilienceConfigTest {
                 .as("설정 표에 없는 지수·심볼은 영원히 같은 실패다 — 세면 그것이 쌓여 "
                         + "미국 시세까지 막힌다(2순위 FMP는 대부분 402다)")
                 .isEqualTo(before);
+        stock.onError(0, java.util.concurrent.TimeUnit.MILLISECONDS,
+                new io.saiden.economyhelper.stock.adapter.out.kis.KisStockApi.CloseUnconfirmed("일봉이 비었습니다"));
+        assertThat(stock.getMetrics().getNumberOfFailedCalls()).isEqualTo(before);
 
         // 무시 목록이 넓어지지 않았는지 함께 본다 — KIS가 진짜로 죽으면 열려야 한다
         stock.onError(0, java.util.concurrent.TimeUnit.MILLISECONDS,

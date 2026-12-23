@@ -170,7 +170,12 @@ final class KisUsQuotes {
         Price price = KisQuoteSupport.require(quote == null ? null : quote.price(), "미국 지수 " + symbol.name());
         series.seedSeries("us:" + symbol.symbol(), response);
         // 일봉 날짜는 미국 날짜다 — 미국 달력의 오늘과 견준다
-        Basis basis = support.basisOf(response.latestDate(), Calendars.NEW_YORK);
+        LocalDate latest = response.latestDate();
+        Instant now = clock.instant();
+        // 장이 끝났으면 뉴욕 자정 전이라도 그날의 종가다 — 날짜만 견주면 오전 9시 브리핑에서 지수만 「지금」으로 나간다
+        Basis basis = latest != null && !UsSession.isOpen(now) && UsSession.settled(latest, now)
+                ? new Basis(KisHeaders.startOfDay(latest), false)
+                : support.basisOf(latest, Calendars.NEW_YORK);
         return new StockQuote(symbol.name(), price, PercentChange.ofNullable(quote.changePercent()),
                 StockQuote.Money.NONE, StockQuote.Market.US, StockSource.KIS,
                 basis.at(), basis.live());
@@ -250,7 +255,7 @@ final class KisUsQuotes {
      * 종가일은 <b>출처가 확인한 거래일만 적는다.</b> 달력으로 날짜를 만들면 평일 휴장일이 종가일로 찍힌다(틀린 값).
      *
      * <p><b>종가를 확인하지 못하면</b> 정규장 시각에는 {@code last}를 실시간으로 내고(정규장 체결이다), 정규장 밖에는
-     * <b>던진다</b> — 일봉 호출 실패는 그 예외 그대로(브레이커가 센다), 끝난 거래일이 없으면 {@link KisStockApi.Unsupported}
+     * <b>던진다</b> — 일봉 호출 실패는 그 예외 그대로(브레이커가 센다), 끝난 거래일이 없으면 {@link KisStockApi.CloseUnconfirmed}
      * (세지 않는다). 부르는 쪽이 다음 출처(FMP)로 넘어가거나 「잠시 후 다시」로 답한다. 받은 일봉은 시리즈 캐시에 심어 차트 조회({@link KisStockApi#dailyBarsOfUs})가
      * 다시 묻지 않게 한다. 정규장 중에는 캐시에 오늘 봉이 이미 있으면 묻지 않는다 — 시세 캐시가 끝날 때마다 1초를 쓰지 않는다.
      */
@@ -285,8 +290,8 @@ final class KisUsQuotes {
             if (session) {
                 return live;
             }
-            // KIS가 이 종목의 끝난 거래일을 하나도 모른다 — 장애가 아니라 「모름」이라 브레이커에 세지 않는다
-            throw new KisStockApi.Unsupported("KIS 미국 종목 " + symbol.symbol() + " 정규장이 끝난 일봉이 없어 종가를 확인하지 못합니다");
+            // KIS가 이 종목의 끝난 거래일을 하나도 모른다 — 장애가 아니라 브레이커에 세지 않는다
+            throw new KisStockApi.CloseUnconfirmed("KIS 미국 종목 " + symbol.symbol() + " 정규장이 끝난 일봉이 없어 종가를 확인하지 못합니다");
         }
         return closed(symbol, settled);
     }

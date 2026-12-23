@@ -7,6 +7,7 @@ import io.saiden.economyhelper.config.CacheNames;
 import io.saiden.economyhelper.config.EconomyHelperProperties.Fmp;
 import io.saiden.economyhelper.config.EconomyHelperProperties;
 import io.saiden.economyhelper.shared.support.FailureReason;
+import io.saiden.economyhelper.stock.application.port.out.StockClient;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -99,7 +100,13 @@ public class FmpApi {
                     ? "요금제로 막힌 심볼이거나 키가 잘못됐습니다"
                     : FailureReason.of(e);
             log.warn("[fmp] '{}' 조회 실패: {}", symbol, reason);
-            throw new IllegalStateException("FMP 조회 실패 (" + symbol + "): " + reason);
+            String message = "FMP 조회 실패 (" + symbol + "): " + reason;
+            // 402만 「모른다」다 — 다시 물어도 같은 답이라 장애로 세면 없는 종목이 늘 「잠시 후 다시」가 된다.
+            // 403은 키가 잘못됐을 때도 온다
+            if (e instanceof RestClientResponseException failure && failure.getStatusCode().value() == 402) {
+                throw new StockClient.NotFound(message);
+            }
+            throw new IllegalStateException(message);
         }
     }
 
