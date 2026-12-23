@@ -6,7 +6,6 @@ import io.saiden.economyhelper.digest.application.port.out.DigestMessage;
 import io.saiden.economyhelper.digest.application.port.out.DigestNotifier.Delivery;
 import io.saiden.economyhelper.fx.domain.FxRate;
 import io.saiden.economyhelper.fx.domain.FxSource;
-import io.saiden.economyhelper.news.domain.NewsCategory;
 import io.saiden.economyhelper.news.domain.NewsItem;
 import io.saiden.economyhelper.shared.domain.DailyBar;
 import io.saiden.economyhelper.shared.domain.Price;
@@ -54,17 +53,18 @@ class TelegramDigestNotifierTest {
     }
 
     @Test
-    @DisplayName("코인 뉴스가 거절돼도 경제 뉴스는 나간다 — 실패는 결과에 남는다")
+    @DisplayName("뉴스 한 통이 거절돼도 뒤의 기사는 나간다 — 실패는 결과에 남는다")
     void oneRejectedNewsItemDoesNotDropTheRest() {
-        RecordingTelegram telegram = new RecordingTelegram("코인 기사");
+        RecordingTelegram telegram = new RecordingTelegram("둘째 기사");
         DigestMessage message = new DigestMessage.News(List.of(
-                news(NewsCategory.ECONOMY, "경제 기사"), news(NewsCategory.CRYPTO, "코인 기사")));
+                news("첫째 기사"), news("둘째 기사"), news("셋째 기사")));
         int[] delivered = {0};
 
         Delivery delivery = new TelegramDigestNotifier(telegram).send(message, List.of(), () -> delivered[0]++, () -> { });
 
-        assertThat(telegram.sent).singleElement().asString().contains("경제 기사");
-        assertThat(delivered[0]).isEqualTo(1);
+        assertThat(telegram.sent).hasSize(2);
+        assertThat(telegram.sent.get(1)).contains("셋째 기사");
+        assertThat(delivered[0]).isEqualTo(2);
         assertThat(delivery.delivered()).isTrue();
         assertThat(delivery.failure()).as("나간 것과 빠진 것을 함께 알린다").isNotNull();
     }
@@ -76,15 +76,14 @@ class TelegramDigestNotifierTest {
             private int calls;
 
             @Override
-            public void send(String text) {
+            public void send(String text, boolean preview) {
                 if (++calls == 1) {
                     throw new TelegramClient.TelegramUnknownOutcome("읽기 타임아웃", null);
                 }
-                super.send(text);
+                super.send(text, preview);
             }
         };
-        DigestMessage message = new DigestMessage.News(List.of(
-                news(NewsCategory.CRYPTO, "코인 기사"), news(NewsCategory.ECONOMY, "경제 기사")));
+        DigestMessage message = new DigestMessage.News(List.of(news("첫째 기사"), news("둘째 기사")));
         List<String> events = new java.util.ArrayList<>();
 
         Delivery delivery = new TelegramDigestNotifier(telegram).send(message, List.of(),
@@ -110,7 +109,7 @@ class TelegramDigestNotifierTest {
         assertThat(telegram.captions).isEmpty();
     }
 
-    private static NewsItem news(NewsCategory category, String title) {
-        return new NewsItem(category, "CNBC", title, "본문", "https://example.com/" + title.hashCode(), NOW, true);
+    private static NewsItem news(String title) {
+        return new NewsItem("CNBC", title, "본문", "https://example.com/" + title.hashCode(), NOW, true);
     }
 }

@@ -155,7 +155,7 @@ class DigestIntegrationTest {
         int before = circuitBreakerRegistry.circuitBreaker("telegram")
                 .getMetrics().getNumberOfFailedCalls();
 
-        assertThatThrownBy(() -> telegramClient.send("1", null, null, "연결 거부될 주소"))
+        assertThatThrownBy(() -> telegramClient.send("1", null, null, "연결 거부될 주소", false))
                 .isInstanceOf(Exception.class);
 
         assertThat(circuitBreakerRegistry.circuitBreaker("telegram")

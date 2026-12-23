@@ -4,7 +4,6 @@ import io.saiden.economyhelper.crypto.domain.CryptoQuote.Quote;
 import io.saiden.economyhelper.crypto.domain.CryptoQuote;
 import io.saiden.economyhelper.fx.domain.FxRate;
 import io.saiden.economyhelper.fx.domain.FxSource;
-import io.saiden.economyhelper.news.domain.NewsCategory;
 import io.saiden.economyhelper.news.domain.NewsItem;
 import io.saiden.economyhelper.shared.domain.PercentChange;
 import io.saiden.economyhelper.shared.domain.Price;
@@ -47,11 +46,7 @@ final class PresentationFixtures {
     // --- 뉴스 ---------------------------------------------------------------
 
     static NewsItem item(String title, String body, boolean translated) {
-        return new NewsItem(NewsCategory.ECONOMY, "CNBC", title, body, "https://example.com/a", NOW, translated);
-    }
-
-    static NewsItem coin(String title, String body) {
-        return new NewsItem(NewsCategory.CRYPTO, "Decrypt", title, body, "https://example.com/c", NOW, true);
+        return new NewsItem("CNBC", title, body, "https://example.com/a", NOW, translated);
     }
 
     // --- 증시 ---------------------------------------------------------------

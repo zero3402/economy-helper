@@ -93,16 +93,15 @@ public class CommandReplies {
      * 기사마다 통을 쪼개므로 미리보기를 켠다.
      *
      * <p>⚠️ 검색어가 없으면 브리핑과 같은 목록을 준다(이유는 {@code Command.NEWS}). 빈손 문구도 갈린다 —
-     * 검색어가 없으면 못 찾은 대상이 없으므로 {@code NewsFormatter.digest}가 브리핑 문구를 준다.
+     * 검색어가 없으면 못 찾은 대상이 없으므로 {@code formatAll}이 브리핑 문구를 준다.
      */
     private Reply newsReply(ParsedCommand command) {
-        if (!command.hasArgument()) {
-            return new Reply(NewsFormatter.digest(newsFacade.digest()), null);
-        }
-        List<NewsItem> found = newsFacade.search(command.argument());
-        return found.isEmpty()
+        List<NewsItem> found = command.hasArgument()
+                ? newsFacade.search(command.argument())
+                : newsFacade.digest();
+        return command.hasArgument() && found.isEmpty()
                 ? Reply.plain(NewsFormatter.noResults(command.argument(), newsFacade.window()))
-                : new Reply(NewsFormatter.search(found), null);
+                : new Reply(NewsFormatter.formatAll(found), true, null);
     }
 
     /**
@@ -135,6 +134,7 @@ public class CommandReplies {
                 stockChart(answer));
     }
 
+    /** 답이 일일 예보라 링크가 없다 — 미리보기를 켤 이유가 없다. */
     private Reply weatherReply(String query) {
         WeatherFacade.Lookup found = weatherFacade.search(query);
         return Reply.plain(switch (found.reason()) {
@@ -189,17 +189,18 @@ public class CommandReplies {
     /**
      * 답 한 건.
      *
-     * @param texts 보낼 본문들. 뉴스만 여럿일 수 있고 나머지는 한 통짜리 목록이다
+     * @param texts   보낼 본문들. 뉴스만 여럿이고 나머지는 한 통짜리 목록이다
+     * @param preview 링크 미리보기를 띄울지. 링크가 있는 통(뉴스)만 참이다
      */
-    record Reply(List<String> texts, Supplier<Optional<ChartImage>> chart) {
+    record Reply(List<String> texts, boolean preview, Supplier<Optional<ChartImage>> chart) {
 
         static Reply plain(String text) {
-            return new Reply(List.of(text), null);
+            return new Reply(List.of(text), false, null);
         }
 
         /** @param chart <b>지연 평가</b>된다 — 글 발송과 겹쳐 불리고 사진은 글 다음에 나간다. 실패는 빈 값이고 글은 이미 갔다 */
         static Reply plain(String text, Supplier<Optional<ChartImage>> chart) {
-            return new Reply(List.of(text), chart);
+            return new Reply(List.of(text), false, chart);
         }
     }
 }

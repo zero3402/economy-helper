@@ -62,7 +62,7 @@ class TelegramRetryLiveTest extends WireMockTest {
 
         assertThatThrownBy(() -> Retry.decorateRunnable(retries.retry("telegram"), () -> {
             attempts.incrementAndGet();
-            client.send("12345", null, null, "안녕하세요");
+            client.send("12345", null, null, "안녕하세요", false);
         }).run()).isInstanceOf(TelegramClient.TelegramUnavailable.class);
 
         assertThat(attempts).hasValue(3);
@@ -79,7 +79,7 @@ class TelegramRetryLiveTest extends WireMockTest {
 
         assertThatThrownBy(() -> Retry.decorateRunnable(retries.retry("telegram"), () -> {
             attempts.incrementAndGet();
-            client.send("12345", null, null, "안녕하세요");
+            client.send("12345", null, null, "안녕하세요", false);
         }).run()).isInstanceOf(TelegramClient.TelegramUnknownOutcome.class);
 
         assertThat(attempts).hasValue(1);
@@ -100,7 +100,7 @@ class TelegramRetryLiveTest extends WireMockTest {
 
         assertThatThrownBy(() -> Retry.decorateRunnable(retries.retry("telegram"), () -> {
             attempts.incrementAndGet();
-            client.send("12345", null, null, "안녕하세요");
+            client.send("12345", null, null, "안녕하세요", false);
         }).run()).isInstanceOf(TelegramClient.TelegramUnknownOutcome.class);
 
         assertThat(attempts).hasValue(1);

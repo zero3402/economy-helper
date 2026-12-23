@@ -42,7 +42,7 @@ public sealed interface DigestMessage {
     record Coins(List<CryptoQuote> quotes, FxRate fx) implements DigestMessage {
     }
 
-    /** 점수순 기사들 — 창구가 카테고리마다 한 통으로 묶는다. */
+    /** 점수순 기사들 — 창구가 기사마다 한 통으로 나눈다(미리보기 카드가 제 기사에 붙도록). */
     record News(List<NewsItem> items) implements DigestMessage {
     }
 

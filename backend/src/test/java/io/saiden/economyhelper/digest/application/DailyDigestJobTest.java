@@ -13,7 +13,6 @@ import io.saiden.economyhelper.fx.application.FxService;
 import io.saiden.economyhelper.fx.domain.FxRate;
 import io.saiden.economyhelper.fx.domain.FxSource;
 import io.saiden.economyhelper.news.application.NewsFacade;
-import io.saiden.economyhelper.news.domain.NewsCategory;
 import io.saiden.economyhelper.news.domain.NewsItem;
 import io.saiden.economyhelper.shared.domain.DailyBar;
 import io.saiden.economyhelper.shared.domain.Price;
@@ -125,7 +124,7 @@ class DailyDigestJobTest {
         InMemoryHistory history = new InMemoryHistory();
         TelegramClient exploding = new RecordingTelegram() {
             @Override
-            public void send(String text) {
+            public void send(String text, boolean preview) {
                 throw new IllegalStateException("Bot API 502");
             }
         };
@@ -145,15 +144,15 @@ class DailyDigestJobTest {
             private int calls;
 
             @Override
-            public void send(String text) {
+            public void send(String text, boolean preview) {
                 if (++calls == 2) {
                     throw new AssertionError("발송 도중 새는 Error");
                 }
-                super.send(text);
+                super.send(text, preview);
             }
         };
 
-        assertThatThrownBy(() -> job(dying, history, List.of(coin("첫 기사"), item("둘째 기사"))).run(false))
+        assertThatThrownBy(() -> job(dying, history, List.of(item("첫 기사"), item("둘째 기사"))).run(false))
                 .isInstanceOf(AssertionError.class);
 
         assertThat(history.claimed)
@@ -168,7 +167,7 @@ class DailyDigestJobTest {
         history.claim(SLOT);
         TelegramClient exploding = new RecordingTelegram() {
             @Override
-            public void send(String text) {
+            public void send(String text, boolean preview) {
                 throw new IllegalStateException("Bot API 502");
             }
         };
@@ -200,7 +199,7 @@ class DailyDigestJobTest {
     void carriesTelegramRejectionReason() {
         TelegramClient rejecting = new RecordingTelegram() {
             @Override
-            public void send(String text) {
+            public void send(String text, boolean preview) {
                 throw new TelegramClient.TelegramException(
                         "텔레그램 sendMessage 거절: 400 Bad Request: chat not found");
             }
@@ -222,7 +221,7 @@ class DailyDigestJobTest {
         InMemoryHistory history = new InMemoryHistory();
         TelegramClient unknown = new RecordingTelegram() {
             @Override
-            public void send(String text) {
+            public void send(String text, boolean preview) {
                 throw new TelegramClient.TelegramUnknownOutcome("텔레그램 sendMessage 결과를 모릅니다", null);
             }
         };
@@ -245,7 +244,7 @@ class DailyDigestJobTest {
         java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
         TelegramClient unknownThenError = new RecordingTelegram() {
             @Override
-            public void send(String text) {
+            public void send(String text, boolean preview) {
                 if (calls.incrementAndGet() == 1) {
                     throw new TelegramClient.TelegramUnknownOutcome("텔레그램 sendMessage 결과를 모릅니다", null);
                 }
@@ -254,7 +253,7 @@ class DailyDigestJobTest {
         };
 
         assertThatThrownBy(() -> job(unknownThenError, history,
-                new CountingFacade(List.of(coin("비트코인 상승"), item("금리 동결"))),
+                new CountingFacade(List.of(item("유가 상승"), item("금리 동결"))),
                 fx(false), stock(false), crypto(false)).run(false))
                 .isInstanceOf(AssertionError.class);
 
@@ -343,20 +342,41 @@ class DailyDigestJobTest {
     }
 
     @Test
-    @DisplayName("뉴스 열 건은 카테고리마다 묶여 두 통이다 — 결과에는 「뉴스」 하나로 남는다")
-    void sendsNewsAsOneMessagePerCategory() {
+    @DisplayName("뉴스는 기사마다 한 통이라 세 건이면 여섯 통이 나간다 — 카드가 제 기사에 붙는다")
+    void splitsNewsIntoOneMessagePerArticle() {
         RecordingTelegram telegram = new RecordingTelegram();
-        List<NewsItem> ten = java.util.stream.IntStream.rangeClosed(1, 5).boxed()
-                .flatMap(i -> java.util.stream.Stream.of(item("경제 " + i), coin("코인 " + i)))
+
+        DigestResult result = job(telegram, new InMemoryHistory(),
+                new CountingFacade(List.of(item("첫 번째"), item("두 번째"), item("세 번째"))),
+                fx(true), stock(true), crypto(true)).run(false);
+
+        assertThat(result.delivered())
+                .as("통이 늘어도 결과는 이름 단위다 — '뉴스'가 세 번 남으면 무엇이 나갔는지 흐려진다")
+                .containsExactly("환율", "증시", "코인", "뉴스");
+        assertThat(telegram.sent).hasSize(6);
+        assertThat(telegram.sent.get(3)).startsWith("<b>뉴스 1/3</b>").contains("첫 번째");
+        assertThat(telegram.sent.get(5)).startsWith("<b>뉴스 3/3</b>").contains("세 번째");
+        assertThat(telegram.previews).containsExactly(false, false, false, true, true, true);
+    }
+
+    @Test
+    @DisplayName("뉴스 열 건이면 열세 통이다 — 클래스 주석이 말하는 그 상한을 값으로 못 박는다")
+    void sendsThirteenMessagesForTheProductionNewsCount() {
+        // 운영 기본값이 코인 5 + 경제 5이므로 시세 셋 + 뉴스 열이 실제 발송 모양이다.
+        // TelegramClient가 발송 시작 사이 간격을 지켜 차트까지 통 수만큼 늦어지는데
+        // 발송 창이 두 시간이라 문제가 되지 않는다
+        RecordingTelegram telegram = new RecordingTelegram();
+        List<NewsItem> ten = java.util.stream.IntStream.rangeClosed(1, 10)
+                .mapToObj(i -> item("기사 " + i))
                 .toList();
 
         DigestResult result = job(telegram, new InMemoryHistory(), new CountingFacade(ten),
                 fx(true), stock(true), crypto(true)).run(false);
 
         assertThat(result.delivered()).containsExactly("환율", "증시", "코인", "뉴스");
-        assertThat(telegram.sent).hasSize(5);
-        assertThat(telegram.sent.get(3)).startsWith("<b>뉴스 · 코인</b>").contains("코인 1", "코인 5");
-        assertThat(telegram.sent.get(4)).startsWith("<b>뉴스 · 경제</b>").contains("경제 1", "경제 5");
+        assertThat(telegram.sent).hasSize(13);
+        assertThat(telegram.sent.get(3)).startsWith("<b>뉴스 1/10</b>").contains("기사 1");
+        assertThat(telegram.sent.get(12)).startsWith("<b>뉴스 10/10</b>").contains("기사 10");
     }
 
     @Test
@@ -670,12 +690,7 @@ class DailyDigestJobTest {
     }
 
     static NewsItem item(String title) {
-        return new NewsItem(NewsCategory.ECONOMY, "CNBC", title, "본문",
-                "https://example.com/" + title.hashCode(), NOW, true);
-    }
-
-    private static NewsItem coin(String title) {
-        return new NewsItem(NewsCategory.CRYPTO, "Decrypt", title, "본문",
+        return new NewsItem("CNBC", title, "본문",
                 "https://example.com/" + title.hashCode(), NOW, true);
     }
 

@@ -168,14 +168,14 @@ public class TelegramWebhookController {
         if (parsed.isEmpty()) {
             // '/'로 시작하는 오타에만 안내한다. 일반 대화는 조용히 무시해 그룹 채팅을 오염시키지 않는다
             if (CommandParser.isUnknownCommand(inbound.text())) {
-                sendQuietly(inbound, HelpFormatter.unknownCommand());
+                sendQuietly(inbound, HelpFormatter.unknownCommand(), false);
             }
             return;
         }
         ParsedCommand command = parsed.get();
         if (command.needsUsage()) {
             // 다른 답과 같은 자리에서 실패를 삼킨다 — 여기서 던지면 맨 바깥 그물이 「웹훅 처리 실패」로만 남긴다
-            sendQuietly(inbound, HelpFormatter.usage(command.command()));
+            sendQuietly(inbound, HelpFormatter.usage(command.command()), false);
             return;
         }
 
@@ -190,7 +190,7 @@ public class TelegramWebhookController {
             //    Redis 장애로 인한 캐시 계층 예외, 렌더 중의 상태 오류
             log.error("[webhook] 채팅 {} · {}({}자) 답 만들기 실패: {}",
                     inbound.chatId(), command.command().token(), inbound.text().length(), e.toString(), e);
-            sendQuietly(inbound, MessageLayout.unavailable(command.command()));
+            sendQuietly(inbound, MessageLayout.unavailable(command.command()), false);
             return;
         }
         deliver(inbound, reply);
@@ -218,7 +218,7 @@ public class TelegramWebhookController {
                     reply.chart() == null ? null : executor.submit(reply.chart()::get);
             for (String part : reply.texts()) {
                 // 통마다 따로 실패한다 — 한 통이 던져도 다음 통은 시도한다
-                sendQuietly(inbound, part);
+                sendQuietly(inbound, part, reply.preview());
             }
             if (pending != null) {
                 chartOf(pending).ifPresent(image -> sendChartQuietly(inbound, image));
@@ -307,9 +307,9 @@ public class TelegramWebhookController {
      * <p>여기서 던지면 남은 통이 통째로 사라지고, 사용자는 왜 답이 중간에 끊겼는지 알 수 없다.
      * {@code DailyDigestJob}이 통마다 실패를 삼키는 것과 같은 규칙이다.
      */
-    private void sendQuietly(Inbound inbound, String text) {
+    private void sendQuietly(Inbound inbound, String text, boolean preview) {
         try {
-            telegramClient.send(inbound.chatId(), inbound.topicId(), inbound.replyTo(), text);
+            telegramClient.send(inbound.chatId(), inbound.topicId(), inbound.replyTo(), text, preview);
         } catch (RuntimeException e) {
             log.error("[webhook] 채팅 {} 발송 실패: {}", inbound.chatId(), e.toString());
         }
