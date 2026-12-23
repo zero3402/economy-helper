@@ -252,8 +252,13 @@ public class WeatherFacade {
             Integer offset = weeks == null ? resolved.offsetDays() : Integer.valueOf(weeks * 7);
             return WeatherPeriod.weekend(today, offset);
         }
-        return WeatherPeriod.of(today, dateOf(today, resolved),
-                resolved.offsetDays(), resolved.days());
+        Integer offset = resolved.offsetDays();
+        Integer weeks = weeksAhead(resolved);
+        if ((offset == null || offset == 0) && weeks != null) {
+            // 요일 없는 「다음 주」를 weekOffset으로만 준 것이다 — 버리면 오늘이 나간다
+            offset = weeks * 7;
+        }
+        return WeatherPeriod.of(today, dateOf(today, resolved), offset, resolved.days());
     }
 
     /**

@@ -165,6 +165,16 @@ class WeatherResolverTest {
     }
 
     @Test
+    @DisplayName("「열하루 뒤」는 11일 뒤다 — 안의 「하루」만 읽어 내일 날씨가 나갔다")
+    void readsNativeNumbersAboveTen() {
+        assertThat(WeatherResolver.daysLaterAsTyped("열하루 뒤 서울")).contains(11);
+        assertThat(WeatherResolver.daysLaterAsTyped("서울 열이틀 후")).contains(12);
+        assertThat(WeatherResolver.daysLaterAsTyped("열나흘 뒤")).contains(14);
+        assertThat(WeatherResolver.daysLaterAsTyped("열흘 뒤")).as("열 자체는 그대로다").contains(10);
+        assertThat(WeatherResolver.daysLaterAsTyped("하루 뒤")).contains(1);
+    }
+
+    @Test
     @DisplayName("「후·뒤」로 시작하는 지명은 며칠 뒤가 아니다 — 「16일 후쿠오카」가 16일 뒤로 읽혀 7일 남았다")
     void doesNotReadAPlaceNameAsDaysLater() {
         assertThat(WeatherResolver.daysLaterAsTyped("16일 후쿠오카")).isEmpty();

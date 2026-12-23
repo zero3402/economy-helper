@@ -173,7 +173,8 @@ public class WeatherResolver implements PlaceResolver {
         for (int i = 0; i < text.length(); i++) {
             for (int n = 0; n < NATIVE_DAYS.size(); n++) {
                 if (laterAfter(text, i, NATIVE_DAYS.get(n))) {
-                    return Optional.of(n + 1);
+                    // 「열하루」(11)는 「하루」 앞에 「열」이 붙은 말이다
+                    return Optional.of(i > 0 && text.charAt(i - 1) == '열' ? n + 11 : n + 1);
                 }
             }
         }

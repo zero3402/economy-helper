@@ -46,9 +46,9 @@ public final class CacheNames {
     public static final String GEOCODE = "geocode-v3";
 
     /**
-     * 날씨 검색어 해석. <b>v7</b> — v6에는 「16일 후쿠오카」를 16일 뒤로 읽은 답이 7일 남는다.
+     * 날씨 검색어 해석. <b>v8</b> — v7에는 「열하루 뒤」를 내일로 읽은 답이 7일 남는다.
      */
-    public static final String WEATHER_RESOLVE = "weather-resolve-v7";
+    public static final String WEATHER_RESOLVE = "weather-resolve-v8";
 
     /**
      * 종목 검색어 해석. <b>v5</b> — 프롬프트가 <b>국내 ETF</b>를 다루게 됐다({@code 타임나스닥100 →

@@ -231,6 +231,23 @@ class WeatherFacadeTest {
     }
 
     @Test
+    @DisplayName("요일 없는 「다음 주」를 weekOffset으로만 줘도 다음 주다 — 버리면 오늘 날씨가 나간다")
+    void readsNextWeekWithoutAWeekday() {
+        // CLOCK은 2026-08-20(목)
+        assertThat(firstDayOf(null, 1)).isEqualTo(LocalDate.of(2026, 8, 27));
+        assertThat(firstDayOf(0, 1)).as("0은 안 적은 것과 같다").isEqualTo(LocalDate.of(2026, 8, 27));
+        assertThat(firstDayOf(3, 1)).as("적은 날수가 있으면 그것이 이긴다").isEqualTo(LocalDate.of(2026, 8, 23));
+    }
+
+    private static LocalDate firstDayOf(Integer offsetDays, Integer weekOffset) {
+        Geocoder geocoder = new Geocoder();
+        geocoder.answer("서울특별시", "KR", place("서울특별시", "대한민국", 37.56667, 126.97806));
+        WeatherFacade facade = facade(resolver(new ResolvedPlace(
+                "서울특별시", "KR", null, null, null, offsetDays, null, null, null, weekOffset)), geocoder);
+        return facade.search("다음 주 서울").places().get(0).days().get(0).date();
+    }
+
+    @Test
     @DisplayName("「다음 주 금요일」을 offsetDays 7로 줘도 다음 주 금요일이다 — 이번 주 금요일이 나가지 않는다")
     void readsNextWeeksWeekdayFromAWholeWeekOffset() {
         Geocoder geocoder = new Geocoder();
