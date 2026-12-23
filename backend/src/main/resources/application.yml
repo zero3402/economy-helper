@@ -563,9 +563,10 @@ economy-helper:
     # 비어 있으면 검증하지 않는다 — 로컬·테스트용이고, 배포 환경에서는 반드시 채운다
     webhook-secret: ${TELEGRAM_WEBHOOK_SECRET:}
     base-url: https://api.telegram.org
-    # 같은 방에 연달아 보낼 때 **발송 시작 사이**의 최소 간격 — 텔레그램 권고가 초당 한 통이다.
+    # 같은 방에 연달아 보낼 때 **발송 시작 사이**의 최소 간격.
+    # ⚠️ 텔레그램 권고(초당 한 통)보다 짧다 — 로그에 429가 보이면 1s로 되돌린다(ADR-0015).
     # ⚠️ 「통 사이에 자는 시간」이 아니다. 앞 통의 HTTP를 뺀 나머지만 기다린다(ChatPacer).
-    min-interval: 1s
+    min-interval: 500ms
 
 resilience4j:
   circuitbreaker:
@@ -832,8 +833,8 @@ resilience4j:
       telegram:
         baseConfig: default
         maxAttempts: 3
-        # ⚠️ 300ms가 아니다. 텔레그램은 같은 방에 초당 한 통을 권고하고
-        #    economy-helper.telegram.min-interval이 그 값이다 — 더 빨리 다시 쏘면 429를 우리가 만든다
+        # ⚠️ 300ms가 아니다. 텔레그램은 같은 방에 초당 한 통을 권고한다 —
+        #    닿지 못한 뒤에 더 빨리 다시 쏘면 429를 우리가 만든다
         waitDuration: 1s
         enableExponentialBackoff: false
         # ⚠️ retryExceptions·ignoreExceptions는 둘 다 baseConfig의 것을 **덮어쓴다** —

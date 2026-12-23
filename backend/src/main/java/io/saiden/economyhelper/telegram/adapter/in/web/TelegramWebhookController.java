@@ -168,14 +168,14 @@ public class TelegramWebhookController {
         if (parsed.isEmpty()) {
             // '/'로 시작하는 오타에만 안내한다. 일반 대화는 조용히 무시해 그룹 채팅을 오염시키지 않는다
             if (CommandParser.isUnknownCommand(inbound.text())) {
-                sendQuietly(inbound, HelpFormatter.unknownCommand(), false);
+                sendQuietly(inbound, HelpFormatter.unknownCommand());
             }
             return;
         }
         ParsedCommand command = parsed.get();
         if (command.needsUsage()) {
             // 다른 답과 같은 자리에서 실패를 삼킨다 — 여기서 던지면 맨 바깥 그물이 「웹훅 처리 실패」로만 남긴다
-            sendQuietly(inbound, HelpFormatter.usage(command.command()), false);
+            sendQuietly(inbound, HelpFormatter.usage(command.command()));
             return;
         }
 
@@ -190,7 +190,7 @@ public class TelegramWebhookController {
             //    Redis 장애로 인한 캐시 계층 예외, 렌더 중의 상태 오류
             log.error("[webhook] 채팅 {} · {}({}자) 답 만들기 실패: {}",
                     inbound.chatId(), command.command().token(), inbound.text().length(), e.toString(), e);
-            sendQuietly(inbound, MessageLayout.unavailable(command.command()), false);
+            sendQuietly(inbound, MessageLayout.unavailable(command.command()));
             return;
         }
         deliver(inbound, reply);
@@ -208,7 +208,7 @@ public class TelegramWebhookController {
      *
      * <p>⚠️ <b>차트 조회를 글 발송과 겹친다</b>(순서는 그대로 글 다음 사진). 글이 나간 뒤에 조회를 시작하면
      * 그 시간이 발송 간격 위에 얹혀 글과 사진 사이가 1.0초에서 2.4초까지 벌어졌다(실측 2026-09-08).
-     * 같은 방에 초당 한 통은 {@code TelegramClient}가 지킨다.
+     * 같은 방의 발송 간격은 {@code TelegramClient}가 지킨다.
      *
      * <p>⚠️ 실행기를 try-with-resources로 닫는다 — 닫지 않으면 요청마다 하나가 남는다.
      */
@@ -218,7 +218,7 @@ public class TelegramWebhookController {
                     reply.chart() == null ? null : executor.submit(reply.chart()::get);
             for (String part : reply.texts()) {
                 // 통마다 따로 실패한다 — 한 통이 던져도 다음 통은 시도한다
-                sendQuietly(inbound, part, reply.preview());
+                sendQuietly(inbound, part);
             }
             if (pending != null) {
                 chartOf(pending).ifPresent(image -> sendChartQuietly(inbound, image));
@@ -307,9 +307,9 @@ public class TelegramWebhookController {
      * <p>여기서 던지면 남은 통이 통째로 사라지고, 사용자는 왜 답이 중간에 끊겼는지 알 수 없다.
      * {@code DailyDigestJob}이 통마다 실패를 삼키는 것과 같은 규칙이다.
      */
-    private void sendQuietly(Inbound inbound, String text, boolean preview) {
+    private void sendQuietly(Inbound inbound, String text) {
         try {
-            telegramClient.send(inbound.chatId(), inbound.topicId(), inbound.replyTo(), text, preview);
+            telegramClient.send(inbound.chatId(), inbound.topicId(), inbound.replyTo(), text);
         } catch (RuntimeException e) {
             log.error("[webhook] 채팅 {} 발송 실패: {}", inbound.chatId(), e.toString());
         }

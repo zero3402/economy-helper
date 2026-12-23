@@ -149,7 +149,7 @@ class WeatherDigestJobTest {
         InMemoryHistory history = new InMemoryHistory();
         RecordingTelegram unknown = new RecordingTelegram() {
             @Override
-            public void send(String text, boolean preview) {
+            public void send(String text) {
                 throw new TelegramClient.TelegramUnknownOutcome("텔레그램 sendMessage 결과를 모릅니다", null);
             }
         };
@@ -168,7 +168,7 @@ class WeatherDigestJobTest {
         InMemoryHistory history = new InMemoryHistory();
         RecordingTelegram unreachable = new RecordingTelegram() {
             @Override
-            public void send(String text, boolean preview) {
+            public void send(String text) {
                 throw new TelegramClient.TelegramUnavailable("연결 거부");
             }
         };

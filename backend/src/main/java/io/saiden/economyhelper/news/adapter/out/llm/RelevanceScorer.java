@@ -1,14 +1,12 @@
 package io.saiden.economyhelper.news.adapter.out.llm;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import io.saiden.economyhelper.config.CacheNames;
 import io.saiden.economyhelper.infrastructure.llm.GeminiApi;
 import io.saiden.economyhelper.infrastructure.llm.LlmJson;
 import io.saiden.economyhelper.news.application.port.out.RelevanceJudge;
 import io.saiden.economyhelper.news.domain.Article;
 import io.saiden.economyhelper.news.domain.PopularityScorer;
 import io.saiden.economyhelper.shared.support.Chars;
-import io.saiden.economyhelper.shared.support.Concurrently;
 import io.saiden.economyhelper.shared.support.FailureReason;
 import io.saiden.economyhelper.shared.support.Fingerprint;
 import java.util.ArrayList;
@@ -16,14 +14,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.cache.Cache;
-import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -45,9 +40,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 public class RelevanceScorer implements RelevanceJudge {
-
-    /** 애너테이션이 없는 캐시라 {@code CacheConfigTest}가 이 상수를 읽어 등록 누락을 잡는다. */
-    public static final String CACHE = CacheNames.RELEVANCE;
 
     private static final Logger log = LoggerFactory.getLogger(RelevanceScorer.class);
 
@@ -99,12 +91,12 @@ public class RelevanceScorer implements RelevanceJudge {
 
     private final GeminiApi api;
     private final ObjectMapper objectMapper;
-    private final CacheManager cacheManager;
+    private final RelevanceCache cache;
 
-    public RelevanceScorer(GeminiApi api, ObjectMapper objectMapper, CacheManager cacheManager) {
+    public RelevanceScorer(GeminiApi api, ObjectMapper objectMapper, RelevanceCache cache) {
         this.api = api;
         this.objectMapper = objectMapper;
-        this.cacheManager = cacheManager;
+        this.cache = cache;
     }
 
     /**
@@ -146,24 +138,35 @@ public class RelevanceScorer implements RelevanceJudge {
      */
     private Map<String, Double> score(List<Article> candidates, String keyPrefix,
                                       Function<List<Article>, String> prompt, String what) {
-        List<Optional<Double>> cached = Concurrently.map(candidates, article -> find(keyPrefix + fingerprintOf(article)));
+        if (candidates.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Double> cached = cache.findAll(
+                candidates.stream().map(article -> keyPrefix + fingerprintOf(article)).toList());
         Map<String, Double> known = new HashMap<>();
         List<Article> misses = new ArrayList<>();
-        for (int i = 0; i < candidates.size(); i++) {
-            Article article = candidates.get(i);
-            cached.get(i).ifPresentOrElse(score -> known.put(article.link(), score), () -> misses.add(article));
+        for (Article article : candidates) {
+            Double score = cached.get(keyPrefix + fingerprintOf(article));
+            if (score == null) {
+                misses.add(article);
+            } else {
+                known.put(article.link(), score);
+            }
         }
+        // 검색어는 남기지 않는다 — 그룹 대화다
+        log.info("[relevance] 후보 {}건 — 캐시 {} · 새로 채점 {}",
+                candidates.size(), candidates.size() - misses.size(), misses.size());
         if (misses.isEmpty()) {
             return known;
         }
 
         try {
-            Map<Article, Double> fresh = byLlm(misses, prompt.apply(misses));
-            fresh.forEach((article, score) -> known.put(article.link(), score));
-            Concurrently.map(List.copyOf(fresh.entrySet()), entry -> {
-                put(keyPrefix + fingerprintOf(entry.getKey()), entry.getValue());
-                return Boolean.TRUE;
+            Map<String, Double> fresh = new HashMap<>();
+            byLlm(misses, prompt.apply(misses)).forEach((article, score) -> {
+                known.put(article.link(), score);
+                fresh.put(keyPrefix + fingerprintOf(article), score);
             });
+            cache.putAll(fresh);
         } catch (Exception e) {
             log.error("[relevance] {} LLM 채점 실패: {}", what, FailureReason.of(e));
         }
@@ -178,33 +181,6 @@ public class RelevanceScorer implements RelevanceJudge {
                     what, candidates.size(), known.size());
         }
         return known;
-    }
-
-    /** ⚠️ 캐시를 직접 부르므로 {@code CacheErrorConfig}를 안 탄다 — Redis 장애를 여기서 미스로 바꾼다. */
-    private Optional<Double> find(String key) {
-        Cache cache = cacheManager.getCache(CACHE);
-        if (cache == null) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.ofNullable(cache.get(key, Double.class));
-        } catch (RuntimeException e) {
-            log.warn("[cache] {} 읽기 실패 — 다시 채점합니다: {}", CACHE, FailureReason.of(e));
-            return Optional.empty();
-        }
-    }
-
-    /** 담기 실패는 건너뛴다 — 점수는 이미 나왔다. */
-    private void put(String key, Double score) {
-        Cache cache = cacheManager.getCache(CACHE);
-        if (cache == null) {
-            return;
-        }
-        try {
-            cache.put(key, score);
-        } catch (RuntimeException e) {
-            log.warn("[cache] {} 쓰기 실패 — 담지 않습니다: {}", CACHE, FailureReason.of(e));
-        }
     }
 
     private static String titlesOf(List<Article> candidates) {

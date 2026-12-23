@@ -46,7 +46,7 @@ class TelegramClientTest extends WireMockTest {
     @Test
     @DisplayName("봇 토큰을 경로에 넣고 chat_id·text를 스네이크케이스로 보낸다")
     void postsSendMessageWithSnakeCaseFields() {
-        client().send("12345", null, null, "안녕하세요", false);
+        client().send("12345", null, null, "안녕하세요");
 
         server.verify(postRequestedFor(urlPathEqualTo("/bottest-token/sendMessage"))
                 .withRequestBody(equalToJson("""
@@ -63,7 +63,7 @@ class TelegramClientTest extends WireMockTest {
                 .telegramBaseUrl(server.baseUrl()).botToken("test-token\n")
                 .chatId(" default-chat ").telegramMinInterval(Duration.ZERO)
                 .build())
-                .send("안녕하세요", false);
+                .send("안녕하세요");
 
         server.verify(postRequestedFor(urlPathEqualTo("/bottest-token/sendMessage"))
                 .withRequestBody(equalToJson("""
@@ -74,7 +74,7 @@ class TelegramClientTest extends WireMockTest {
     @Test
     @DisplayName("토픽을 주면 message_thread_id로 실어 보낸다 — 포럼에서 그 토픽에 뜬다")
     void carriesForumTopicId() {
-        client().send("12345", 7, null, "안녕하세요", false);
+        client().send("12345", 7, null, "안녕하세요");
 
         server.verify(postRequestedFor(anyUrl())
                 .withRequestBody(equalToJson("""
@@ -85,7 +85,7 @@ class TelegramClientTest extends WireMockTest {
     @Test
     @DisplayName("토픽이 없으면 필드 자체를 뺀다 — null을 실으면 포럼이 아닌 방에서 거절당한다")
     void omitsThreadIdEntirelyWhenAbsent() {
-        client().send("12345", null, null, "안녕하세요", false);
+        client().send("12345", null, null, "안녕하세요");
 
         server.verify(postRequestedFor(anyUrl())
                 .withRequestBody(equalToJson("""
@@ -97,7 +97,7 @@ class TelegramClientTest extends WireMockTest {
     @Test
     @DisplayName("chat_id를 생략하면 설정된 기본 채팅방의 Notice 토픽으로 간다 — 정기 발송 경로")
     void usesDefaultChatIdAndNoticeTopicForDigest() {
-        client().send("정기 발송", false);
+        client().send("정기 발송");
 
         server.verify(postRequestedFor(anyUrl())
                 .withRequestBody(equalToJson("""
@@ -108,7 +108,7 @@ class TelegramClientTest extends WireMockTest {
     @Test
     @DisplayName("답글로 달면 원 명령 번호를 실어 보낸다 — 여럿이 동시에 검색해도 답이 섞이지 않는다")
     void repliesToTheCommandThatAskedForIt() {
-        client().send("12345", 7, 4821, "증시 '삼성전자'", false);
+        client().send("12345", 7, 4821, "증시 '삼성전자'");
 
         server.verify(postRequestedFor(anyUrl())
                 .withRequestBody(equalToJson("""
@@ -120,7 +120,7 @@ class TelegramClientTest extends WireMockTest {
     @Test
     @DisplayName("정기 발송에는 답글을 달지 않는다 — 브리핑은 인용할 명령이 없다")
     void digestCarriesNoReplyFields() {
-        client().send("정기 발송", false);
+        client().send("정기 발송");
 
         assertThat(server.getAllServeEvents().get(0).getRequest().getBodyAsString())
                 .as("키가 null로라도 남아 있으면 안 된다")
@@ -160,7 +160,7 @@ class TelegramClientTest extends WireMockTest {
                 .withBody("{\"ok\":false,\"error_code\":400,"
                         + "\"description\":\"Bad Request: chat not found\"}")));
 
-        assertThatThrownBy(() -> client().send("12345", null, null, "안녕하세요", false))
+        assertThatThrownBy(() -> client().send("12345", null, null, "안녕하세요"))
                 .as("무엇을 고쳐야 하는지가 description에 적혀 있다 — 그 문장을 그대로 실어 올린다")
                 .hasMessageContaining("chat not found")
                 .hasMessageContaining("400");
@@ -181,7 +181,7 @@ class TelegramClientTest extends WireMockTest {
                         .withBody("{\"ok\":true}")));
 
         long started = System.nanoTime();
-        client().send("12345", null, null, "안녕하세요", false);
+        client().send("12345", null, null, "안녕하세요");
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(950));
         server.verify(2, postRequestedFor(urlPathEqualTo("/bottest-token/sendMessage")));
@@ -195,7 +195,7 @@ class TelegramClientTest extends WireMockTest {
                 .withBody("{\"ok\":false,\"error_code\":429,\"description\":\"Too Many Requests\","
                         + "\"parameters\":{\"retry_after\":1}}")));
 
-        assertThatThrownBy(() -> client().send("12345", null, null, "안녕하세요", false))
+        assertThatThrownBy(() -> client().send("12345", null, null, "안녕하세요"))
                 .isInstanceOf(TelegramClient.TelegramRateLimited.class);
         server.verify(2, postRequestedFor(urlPathEqualTo("/bottest-token/sendMessage")));
     }
@@ -208,7 +208,7 @@ class TelegramClientTest extends WireMockTest {
                 .withBody("{\"ok\":false,\"error_code\":429,\"description\":\"Too Many Requests\","
                         + "\"parameters\":{\"retry_after\":3600}}")));
 
-        assertThatThrownBy(() -> client().send("12345", null, null, "안녕하세요", false))
+        assertThatThrownBy(() -> client().send("12345", null, null, "안녕하세요"))
                 .isInstanceOf(TelegramClient.TelegramRateLimited.class);
         server.verify(1, postRequestedFor(urlPathEqualTo("/bottest-token/sendMessage")));
     }
@@ -222,7 +222,7 @@ class TelegramClientTest extends WireMockTest {
                 .withBody("{\"ok\":false,\"error_code\":400,"
                         + "\"description\":\"Bad Request: message thread not found\"}")));
 
-        assertThatThrownBy(() -> client().send("12345", 3, null, "안녕하세요", false))
+        assertThatThrownBy(() -> client().send("12345", 3, null, "안녕하세요"))
                 .hasMessageContaining("message thread not found");
     }
 
@@ -235,7 +235,7 @@ class TelegramClientTest extends WireMockTest {
                 .withBody("{\"ok\":false,\"error_code\":400,"
                         + "\"description\":\"Bad Request: can't parse entities\"}")));
 
-        assertThatThrownBy(() -> client().send("12345", 3, null, "<b>안녕", false))
+        assertThatThrownBy(() -> client().send("12345", 3, null, "<b>안녕"))
                 .isInstanceOf(TelegramClient.TelegramRejected.class);
     }
 
@@ -247,7 +247,7 @@ class TelegramClientTest extends WireMockTest {
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"ok\":false,\"error_code\":500,\"description\":\"Internal Server Error\"}")));
 
-        assertThatThrownBy(() -> client().send("12345", 3, null, "안녕", false))
+        assertThatThrownBy(() -> client().send("12345", 3, null, "안녕"))
                 .isInstanceOf(TelegramClient.TelegramException.class)
                 .isNotInstanceOf(TelegramClient.TelegramRejected.class);
     }
@@ -260,7 +260,7 @@ class TelegramClientTest extends WireMockTest {
                 .chatId("default-chat").noticeTopicId("3").telegramMinInterval(Duration.ZERO)
                 .build());
 
-        assertThatThrownBy(() -> unreachable.send("12345", null, null, "안녕하세요", false))
+        assertThatThrownBy(() -> unreachable.send("12345", null, null, "안녕하세요"))
                 .isInstanceOf(TelegramClient.TelegramUnavailable.class)
                 .cause().cause().isInstanceOf(ConnectException.class);
     }
@@ -275,13 +275,13 @@ class TelegramClientTest extends WireMockTest {
         server.stubFor(post(anyUrl()).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
 
         Throwable refused = org.assertj.core.api.Assertions.catchThrowable(
-                () -> unreachable.send("12345", null, null, "안녕하세요", false));
+                () -> unreachable.send("12345", null, null, "안녕하세요"));
         TelegramClient reset = new TelegramClient(RestClient.builder(), TestProperties.builder()
                 .telegramBaseUrl(server.baseUrl()).botToken("secret-bot-token")
                 .chatId("default-chat").noticeTopicId("3").telegramMinInterval(Duration.ZERO)
                 .build());
         Throwable unknown = org.assertj.core.api.Assertions.catchThrowable(
-                () -> reset.send("12345", null, null, "안녕하세요", false));
+                () -> reset.send("12345", null, null, "안녕하세요"));
 
         for (Throwable thrown : java.util.List.of(refused, unknown)) {
             assertThat(thrown).isNotNull();
@@ -299,7 +299,7 @@ class TelegramClientTest extends WireMockTest {
     void classifiesAResetAfterSendingAsUnknownOutcome() {
         server.stubFor(post(anyUrl()).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
 
-        assertThatThrownBy(() -> client().send("12345", null, null, "안녕하세요", false))
+        assertThatThrownBy(() -> client().send("12345", null, null, "안녕하세요"))
                 .isInstanceOf(TelegramClient.TelegramUnknownOutcome.class)
                 .as("TelegramException 계열이 아니어야 재시도 목록(TelegramUnavailable)에 안 걸린다")
                 .isNotInstanceOf(TelegramClient.TelegramException.class)
@@ -318,7 +318,7 @@ class TelegramClientTest extends WireMockTest {
         TelegramClient slow = new TelegramClient(RestClient.builder().requestFactory(factory),
                 properties("3", Duration.ZERO));
 
-        assertThatThrownBy(() -> slow.send("12345", null, null, "안녕하세요", false))
+        assertThatThrownBy(() -> slow.send("12345", null, null, "안녕하세요"))
                 .isInstanceOf(TelegramClient.TelegramUnknownOutcome.class)
                 .satisfies(e -> assertThat(FailureReason.of(e)).contains("타임아웃"));
     }
@@ -328,7 +328,7 @@ class TelegramClientTest extends WireMockTest {
     void classifiesAnEmptyOkResponseAsUnknownOutcome() {
         server.stubFor(post(anyUrl()).willReturn(aResponse().withStatus(200)));
 
-        assertThatThrownBy(() -> client().send("12345", null, null, "안녕하세요", false))
+        assertThatThrownBy(() -> client().send("12345", null, null, "안녕하세요"))
                 .isInstanceOf(TelegramClient.TelegramUnknownOutcome.class);
     }
 
@@ -417,8 +417,8 @@ class TelegramClientTest extends WireMockTest {
         TelegramClient paced = client(Duration.ofMillis(400));
 
         long started = System.nanoTime();
-        paced.send("12345", null, null, "첫 통", false);
-        paced.send("12345", null, null, "둘째 통", false);
+        paced.send("12345", null, null, "첫 통");
+        paced.send("12345", null, null, "둘째 통");
         paced.sendPhoto("12345", null, null, new byte[] {1}, "사진");
 
         assertThat(Duration.ofNanos(System.nanoTime() - started))
@@ -441,8 +441,8 @@ class TelegramClientTest extends WireMockTest {
                         .withBody("{\"ok\":true}")));
         TelegramClient paced = client(Duration.ofMillis(600));
 
-        paced.send("12345", null, null, "첫 통", false);
-        paced.send("12345", null, null, "둘째 통", false);
+        paced.send("12345", null, null, "첫 통");
+        paced.send("12345", null, null, "둘째 통");
 
         java.util.List<com.github.tomakehurst.wiremock.verification.LoggedRequest> sent =
                 server.findAll(postRequestedFor(urlPathEqualTo("/bottest-token/sendMessage")));
@@ -458,11 +458,11 @@ class TelegramClientTest extends WireMockTest {
     @DisplayName("간격을 기다리다 인터럽트되면 보내지 않고 던진다 — 종료 중 남은 통이 연달아 나가면 429를 우리가 만든다")
     void refusesToSendWhenInterruptedWhilePacing() {
         TelegramClient paced = client(Duration.ofSeconds(2));
-        paced.send("12345", null, null, "첫 통", false);
+        paced.send("12345", null, null, "첫 통");
 
         Thread.currentThread().interrupt();
         try {
-            assertThatThrownBy(() -> paced.send("12345", null, null, "둘째 통", false))
+            assertThatThrownBy(() -> paced.send("12345", null, null, "둘째 통"))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("중단");
         } finally {
@@ -477,8 +477,8 @@ class TelegramClientTest extends WireMockTest {
         TelegramClient paced = client(Duration.ofSeconds(3));
 
         long started = System.nanoTime();
-        paced.send("12345", null, null, "이 방", false);
-        paced.send("67890", null, null, "저 방", false);
+        paced.send("12345", null, null, "이 방");
+        paced.send("67890", null, null, "저 방");
 
         assertThat(Duration.ofNanos(System.nanoTime() - started))
                 .as("두 방이면 간격을 한 번도 기다리지 않는다")
@@ -492,7 +492,7 @@ class TelegramClientTest extends WireMockTest {
 
         long started = System.nanoTime();
         paced.sendPhoto("12345", null, null, new byte[0], "없는 사진");
-        paced.send("12345", null, null, "글", false);
+        paced.send("12345", null, null, "글");
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3));
         assertThat(server.findAll(postRequestedFor(anyUrl()))).hasSize(1);

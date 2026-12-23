@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 /**
  * 정기 발송(아침 브리핑·날씨 알람)을 텔레그램 통으로 적어 보낸다.
  *
- * <p>같은 방에 초당 한 통은 {@link TelegramClient}가 방마다 지킨다 — 여기서는 순서만 정한다.
+ * <p>같은 방의 발송 간격은 {@link TelegramClient}가 방마다 지킨다 — 여기서는 순서만 정한다.
  */
 @Component
 public class TelegramDigestNotifier implements DigestNotifier {
@@ -41,13 +41,11 @@ public class TelegramDigestNotifier implements DigestNotifier {
         boolean uncertain = false;
         RuntimeException failure = null;
         try {
-            // 뉴스 통만 미리보기를 켠다 — 링크가 있는 통이 여기뿐이다
-            boolean preview = message instanceof DigestMessage.News;
-            // ⚠️ 글 하나가 실패해도 다음 글로 간다 — 뉴스 셋째 기사가 거절됐다고 넷째·다섯째까지 버리지 않는다.
+            // ⚠️ 글 하나가 실패해도 다음 글로 간다 — 코인 뉴스가 거절됐다고 경제 뉴스까지 버리지 않는다.
             //    실패는 첫 것만 결과에 남긴다(잡이 그 이름으로 실패를 기록한다)
             for (String text : textsOf(message)) {
                 try {
-                    telegram.send(text, preview);
+                    telegram.send(text);
                 } catch (RuntimeException e) {
                     failure = failure == null ? e : failure;
                     // 닿았는지 모르는 실패는 따로 세고 **즉시** 알린다 — 잡이 슬롯을 되돌릴지 이것으로 정하는데,
@@ -89,17 +87,14 @@ public class TelegramDigestNotifier implements DigestNotifier {
         }
     }
 
-    /**
-     * 통의 본문들. 뉴스만 여러 통이다 — 텔레그램이 미리보기 카드를 메시지 맨 아래에 하나만 붙여,
-     * 여러 건을 묶으면 첫 기사 카드가 마지막 기사 것처럼 보인다.
-     */
+    /** 통의 본문들. 뉴스만 여러 통이다 — 카테고리마다 하나이고, 길면 더 나뉜다. */
     private static List<String> textsOf(DigestMessage message) {
         return switch (message) {
             case DigestMessage.Fx fx -> List.of(FxFormatter.format(fx.rate()));
             case DigestMessage.Stocks stocks ->
                     List.of(StockFormatter.format(stocks.quotes(), stocks.fx(), stocks.outlooks()));
             case DigestMessage.Coins coins -> List.of(CryptoFormatter.format(coins.quotes(), coins.fx()));
-            case DigestMessage.News news -> NewsFormatter.formatAll(news.items());
+            case DigestMessage.News news -> NewsFormatter.digest(news.items());
             // 알람은 물어본 사람이 없다 — 제목에 검색어를 적지 않는다
             case DigestMessage.WeatherAlarm weather -> List.of(WeatherFormatter.format(weather.places()));
         };

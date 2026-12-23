@@ -8,6 +8,7 @@ import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures
 import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.archived;
 import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.at;
 import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.btc;
+import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.coin;
 import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.item;
 import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.kis;
 import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.krIndex;
@@ -29,6 +30,7 @@ import io.saiden.economyhelper.crypto.domain.CryptoQuote.Quote;
 import io.saiden.economyhelper.crypto.domain.CryptoQuote;
 import io.saiden.economyhelper.fx.domain.FxRate;
 import io.saiden.economyhelper.fx.domain.FxSource;
+import io.saiden.economyhelper.news.domain.NewsCategory;
 import io.saiden.economyhelper.news.domain.NewsItem;
 import io.saiden.economyhelper.shared.domain.DailyBar;
 import io.saiden.economyhelper.shared.domain.PercentChange;
@@ -109,21 +111,20 @@ class RenderedOutputTest {
         Map<String, String> cases = new LinkedHashMap<>();
 
         // --- 뉴스 -----------------------------------------------------------
-        // 한 건이면 외로운 '1/1'이 어색하므로 제목만 쓴다 — 실제 발송 형태로 찍는다
         cases.put("news/one", String.join("",
-                NewsFormatter.formatAll(List.of(item("유가 상승", "인플레이션 우려.", true)))));
-        cases.put("news/untranslated",
-                NewsFormatter.format(item("Oil holds advance", "Oil kept its gains.", false)));
-        cases.put("news/no-body", NewsFormatter.format(item("유가 상승", "", true)));
-        cases.put("news/tld-in-source-name", NewsFormatter.format(
-                new NewsItem("Investing.com", "금리 인하 기대", "연준이 신호를 보냈다.",
-                        "https://example.com/a", NOW, true)));
-        cases.put("news/three-split", String.join("\n--- 통 경계 ---\n",
-                NewsFormatter.formatAll(List.of(
+                NewsFormatter.search(List.of(item("유가 상승", "인플레이션 우려.", true)))));
+        cases.put("news/untranslated", String.join("",
+                NewsFormatter.search(List.of(item("Oil holds advance", "Oil kept its gains.", false)))));
+        cases.put("news/no-body", String.join("", NewsFormatter.search(List.of(item("유가 상승", "", true)))));
+        cases.put("news/tld-in-source-name", String.join("", NewsFormatter.search(List.of(
+                new NewsItem(NewsCategory.ECONOMY, "Investing.com", "금리 인하 기대", "연준이 신호를 보냈다.",
+                        "https://example.com/a", NOW, true)))));
+        cases.put("news/digest", String.join("\n--- 통 경계 ---\n",
+                NewsFormatter.digest(List.of(
                         item("첫째", "본문 하나.", true),
-                        item("둘째", "본문 둘.", true),
-                        item("셋째", "본문 셋.", true)))));
-        cases.put("news/empty", String.join("", NewsFormatter.formatAll(List.of())));
+                        coin("코인", "본문 둘."),
+                        item("Third", "Body three.", false)))));
+        cases.put("news/empty", String.join("", NewsFormatter.digest(List.of())));
         cases.put("news/no-results", NewsFormatter.noResults("금리", Duration.ofHours(24)));
 
         // --- 환율 -----------------------------------------------------------

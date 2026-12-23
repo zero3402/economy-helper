@@ -66,7 +66,7 @@ public class CacheConfig {
             .build();
 
     @Bean
-    RedisCacheManagerBuilderCustomizer cacheCustomizer(EconomyHelperProperties properties) {
+    public RedisCacheManagerBuilderCustomizer cacheCustomizer(EconomyHelperProperties properties) {
         CacheTtl ttl = properties.cacheTtl();
         return builder -> builder
                 .withCacheConfiguration(CacheNames.FEED,
@@ -77,7 +77,7 @@ public class CacheConfig {
                         cache(ttl.buzz(), new TypeReference<Map<String, Integer>>() {}))
                 .withCacheConfiguration(CacheNames.QUERY,
                         cache(ttl.query(), new TypeReference<List<String>>() {}))
-                // 기사 하나에 점수 하나 — 없는 것만 모아 한 번에 묻는다(RelevanceScorer)
+                // 읽고 쓰는 것은 RelevanceCache가 한꺼번에 한다 — 이 등록은 CacheEvictEndpoint가 이름으로 비우는 데 쓴다
                 .withCacheConfiguration(CacheNames.RELEVANCE,
                         cache(ttl.relevance(), new TypeReference<Double>() {}))
                 .withCacheConfiguration(CacheNames.UPBIT_MARKETS,

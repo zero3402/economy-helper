@@ -56,7 +56,7 @@ public class TelegramClient {
     private static final Logger log = LoggerFactory.getLogger(TelegramClient.class);
 
     /** Bot API 메시지 길이 상한. 넘기면 400이 떨어져 발송 자체가 실패한다. */
-    private static final int MAX_MESSAGE_LENGTH = 4096;
+    public static final int MAX_MESSAGE_LENGTH = 4096;
 
     /**
      * ⚠️ 사진 설명의 상한 — <b>메시지의 4096이 아니라 1024다.</b> {@link #MAX_MESSAGE_LENGTH}로
@@ -125,14 +125,14 @@ public class TelegramClient {
     }
 
     /**
-     * 정기 발송 — 설정된 방의 Notice 토픽으로. 미리보기는 뉴스 통만 켠다.
+     * 정기 발송 — 설정된 방의 Notice 토픽으로.
      *
      * <p><b>답글로 달지 않는다.</b> 브리핑은 아무도 묻지 않은 것에 대한 답이라 인용할 명령이 없다.
      */
     @Retry(name = "telegram")
     @CircuitBreaker(name = "telegram")
-    public void send(String text, boolean preview) {
-        send(defaultChatId, noticeTopicId, null, text, preview);
+    public void send(String text) {
+        send(defaultChatId, noticeTopicId, null, text);
     }
 
     /**
@@ -141,27 +141,24 @@ public class TelegramClient {
      *
      * <p><b>{@code send(chatId, text)} 꼴은 두지 않는다.</b> 있으면 토픽을 깜빡한 호출이 조용히
      * General로 떨어지고, 그건 아무 오류도 내지 않아 발견이 늦다. {@code replyTo}도 같은 이유로
-     * 뺄 수 없게 두었고, {@code preview}를 생략하는 꼴도 두지 않는다 — 운영 코드가 부르지 않는
-     * 오버로드는 공개 표면만 넓힌다. (정기 발송용 {@code send(text, preview)}는 예외다. 대상이
-     * 설정에 박힌 방·토픽 하나뿐이라 깜빡할 인자가 없다.)
+     * 뺄 수 없게 두었다. (정기 발송용 {@code send(text)}는 예외다. 대상이 설정에 박힌 방·토픽
+     * 하나뿐이라 깜빡할 인자가 없다.)
      *
-     * @param preview 링크 미리보기를 띄울지. 시세 통에는 링크 자체가 없어 켜 봐야 달라지는 것이
-     *                없고, 기사를 담은 통만 켠다.
-     *                <p><b>텔레그램은 한 메시지에 미리보기를 하나만, 그것도 맨 아래에 붙인다</b> —
-     *                그래서 {@code NewsFormatter}가 기사마다 통을 쪼갠다
+     * <p><b>링크 미리보기는 늘 끈다.</b> 텔레그램은 한 메시지에 카드를 하나만, 그것도 맨 아래에
+     * 붙인다 — 기사를 묶은 뉴스 통에 켜면 첫 기사 카드가 마지막 기사 것처럼 보인다.
      */
     @Retry(name = "telegram")
     @CircuitBreaker(name = "telegram")
-    public void send(String chatId, Integer topicId, Integer replyTo, String text, boolean preview) {
+    public void send(String chatId, Integer topicId, Integer replyTo, String text) {
         pacer.pace(chatId);
-        call("sendMessage", chatId, new SendMessage(chatId, topicId, HtmlTruncator.truncate(text, MAX_MESSAGE_LENGTH), "HTML", !preview,
+        call("sendMessage", chatId, new SendMessage(chatId, topicId, HtmlTruncator.truncate(text, MAX_MESSAGE_LENGTH), "HTML", true,
                 replyTo, replyTo == null ? null : true), SendAck.class);
     }
 
     /**
      * 브리핑이 보내는 사진 — <b>설정된 채팅방과 공지 토픽으로.</b>
      *
-     * <p>{@link #send(String, boolean)}과 같은 자리다 — 답글로 달지 않고, 방을 받지 않으므로
+     * <p>{@link #send(String)}과 같은 자리다 — 답글로 달지 않고, 방을 받지 않으므로
      * 토픽을 깜빡할 여지가 없다.
      */
     @Retry(name = "telegram")

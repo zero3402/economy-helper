@@ -8,6 +8,7 @@ import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures
 import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.archived;
 import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.at;
 import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.btc;
+import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.coin;
 import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.item;
 import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.kis;
 import static io.saiden.economyhelper.telegram.presentation.PresentationFixtures.krIndex;
@@ -26,95 +27,126 @@ import io.saiden.economyhelper.crypto.domain.CryptoQuote.Quote;
 import io.saiden.economyhelper.crypto.domain.CryptoQuote;
 import io.saiden.economyhelper.fx.domain.FxRate;
 import io.saiden.economyhelper.fx.domain.FxSource;
+import io.saiden.economyhelper.news.domain.NewsCategory;
 import io.saiden.economyhelper.news.domain.NewsItem;
 import io.saiden.economyhelper.shared.domain.PercentChange;
 import io.saiden.economyhelper.shared.domain.Price;
 import io.saiden.economyhelper.stock.domain.StockQuote;
 import io.saiden.economyhelper.stock.domain.StockSource;
 import io.saiden.economyhelper.telegram.adapter.in.web.Command;
+import io.saiden.economyhelper.telegram.adapter.out.TelegramClient;
 import io.saiden.economyhelper.weather.domain.SkyCondition;
 import io.saiden.economyhelper.weather.domain.Weather;
 import io.saiden.economyhelper.weather.domain.WeatherSource;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class MessageFormattingTest {
 
     @Test
-    @DisplayName("번역 실패 시 왜 영문인지 알린다 — 안 그러면 고장으로 보인다")
-    void explainsUntranslatedOutput() {
-        String message = NewsFormatter.format(item("Oil holds advance", "Oil kept its gains.", false));
-
-        assertThat(message).contains("번역이 일시적으로 불가");
+    @DisplayName("원문이 섞이면 왜 영문인지 통 끝에 한 번만 알린다 — 안 그러면 고장으로 보인다")
+    void explainsUntranslatedOutputOnce() {
+        assertThat(NewsFormatter.search(List.of(
+                item("Oil holds advance", "Oil kept its gains.", false),
+                item("Fed signals cut", "Rates may fall.", false),
+                item("번역된 기사", "본문", true))))
+                .singleElement().asString()
+                .containsOnlyOnce("번역이 일시적으로 불가")
+                .endsWith("원문 그대로 보냅니다.</i>");
     }
 
     @Test
     @DisplayName("출처에 든 TLD를 끊는다 — 안 그러면 텔레그램이 매체 홈페이지 링크를 스스로 만든다")
     void keepsTelegramFromLinkifyingTheSourceName() {
-        String message = NewsFormatter.format(new NewsItem(
-                "Investing.com", "버거 시장", "", "https://www.investing.com/news/a", NOW, true));
+        String message = NewsFormatter.search(List.of(new NewsItem(NewsCategory.ECONOMY,
+                "Investing.com", "버거 시장", "", "https://www.investing.com/news/a", NOW, true))).get(0);
 
         assertThat(message)
                 .as("눈에 보이는 글자는 그대로다 — 폭 없는 문자만 점 앞에 끼어든다")
                 .contains("Investing⁠.com")
                 .as("링크로 알아볼 수 있는 맨 이름이 남으면 안 된다")
-                .doesNotContain("\n\nInvesting.com")
+                .doesNotContain("Investing.com")
                 .as("기사 링크는 그대로 하나뿐이다")
                 .contains("<a href=\"https://www.investing.com/news/a\">");
     }
 
     @Test
-    @DisplayName("TLD가 없는 매체 이름은 손대지 않는다")
-    void leavesPlainSourceNamesAlone() {
-        assertThat(NewsFormatter.format(item("Fed signals cut", "", true)))
-                .contains("\n\nCNBC\n\n").doesNotContain("⁠");
-    }
-
-    @Test
-    @DisplayName("요약문이 없는 기사(AP)는 본문 자리를 비워 둔다")
+    @DisplayName("요약문이 없는 기사(AP)는 본문 자리를 비우고, TLD가 없는 매체 이름은 손대지 않는다")
     void handlesEmptyBody() {
-        String message = NewsFormatter.format(item("Fed signals cut", "", true));
-
-        assertThat(message).contains("Fed signals cut").doesNotContain("\n\n\n");
+        assertThat(NewsFormatter.search(List.of(item("Fed signals cut", "", true))))
+                .containsExactly("<b>뉴스</b>\n\n<a href=\"https://example.com/a\"><b>Fed signals cut</b></a>\n"
+                        + "CNBC · 2026.08.11(화) 09:00:00");
     }
 
-    // --- 뉴스: 기사마다 한 통 ------------------------------------------------
+    // --- 뉴스: 카테고리마다 한 통 ------------------------------------------------
 
     @Test
-    @DisplayName("여러 건은 기사마다 통을 쪼갠다 — 묶으면 첫 기사 카드가 마지막 기사 것처럼 보인다")
-    void splitsEachArticleIntoItsOwnMessage() {
-        List<String> messages = NewsFormatter.formatAll(List.of(
-                item("첫 번째", "본문1", true),
-                item("두 번째", "본문2", true),
-                item("세 번째", "본문3", true)));
+    @DisplayName("브리핑은 카테고리마다 한 통이다 — 통 안은 받은 순서(점수순) 그대로 번호를 단다")
+    void groupsTheDigestByCategory() {
+        List<String> messages = NewsFormatter.digest(List.of(
+                item("경제 하나", "본문", true), coin("코인 하나", "본문"),
+                item("경제 둘", "본문", true), coin("코인 둘", "본문")));
+
+        assertThat(messages).hasSize(2);
+        assertThat(messages.get(0)).startsWith("<b>뉴스 · 코인</b>\n\n1. ")
+                .containsSubsequence("코인 하나", "\n\n2. ", "코인 둘").doesNotContain("경제 하나");
+        assertThat(messages.get(1)).startsWith("<b>뉴스 · 경제</b>\n\n1. ")
+                .containsSubsequence("경제 하나", "\n\n2. ", "경제 둘").doesNotContain("코인 하나");
+    }
+
+    @Test
+    @DisplayName("기사가 없는 카테고리는 통을 만들지 않고, 한 건뿐이면 번호를 붙이지 않는다")
+    void skipsAnEmptyCategoryAndDoesNotNumberASingleArticle() {
+        assertThat(NewsFormatter.digest(List.of(coin("유일한 기사", "본문"))))
+                .singleElement().asString().startsWith("<b>뉴스 · 코인</b>\n\n<a href=");
+    }
+
+    @Test
+    @DisplayName("검색 답은 카테고리로 나누지 않는다")
+    void doesNotGroupSearchResults() {
+        assertThat(NewsFormatter.search(List.of(item("경제", "본문", true), coin("코인", "본문"))))
+                .singleElement().asString().startsWith("<b>뉴스</b>\n\n1. ").contains("\n\n2. ");
+    }
+
+    @Test
+    @DisplayName("상한을 넘기면 기사 경계에서 다음 통으로 간다 — 자르기에 맡기면 뒤쪽 기사가 소리 없이 사라진다")
+    void movesToTheNextMessageInsteadOfLosingArticles() {
+        // 링크 길이도 상한에 든다. 700자 링크 + 500자 본문이면 한 통에 세 건까지다
+        String longLink = "https://news.example.com/" + "a".repeat(700);
+        List<NewsItem> items = IntStream.rangeClosed(1, 5)
+                .mapToObj(i -> new NewsItem(NewsCategory.ECONOMY, "AP", "제목" + i, "가".repeat(500), longLink, NOW, i != 5))
+                .toList();
+
+        List<String> messages = NewsFormatter.digest(items);
+
+        assertThat(messages).hasSize(2).allSatisfy(message -> assertThat(message)
+                .startsWith("<b>뉴스 · 경제</b>\n\n")
+                .hasSizeLessThanOrEqualTo(TelegramClient.MAX_MESSAGE_LENGTH));
+        assertThat(String.join("", messages))
+                .containsSubsequence("1. ", "제목1", "2. ", "제목2", "3. ", "제목3", "4. ", "제목4", "5. ", "제목5");
+        assertThat(messages.get(0)).as("원문 안내는 원문이 든 통에만").doesNotContain("번역이 일시적으로");
+        assertThat(messages.get(1)).contains("번역이 일시적으로");
+    }
+
+    @Test
+    @DisplayName("혼자 상한을 넘는 기사는 제 통에 홀로 담긴다 — 앞뒤 기사는 온전하다")
+    void isolatesASingleOversizeArticle() {
+        List<String> messages = NewsFormatter.search(List.of(
+                item("앞", "본문", true), item("거대", "가".repeat(5000), true), item("뒤", "본문", true)));
 
         assertThat(messages).hasSize(3);
-        assertThat(messages.get(0))
-                .startsWith("<b>뉴스 1/3</b>\n\n").contains("첫 번째")
-                .as("한 통에 링크가 하나뿐이어야 카드가 어느 기사 것인지 확정된다")
-                .doesNotContain("두 번째").doesNotContain("세 번째")
-                .as("통마다 자기 매체와 발행 시각으로 끝맺는다")
-                .endsWith("CNBC\n\n2026.08.11(화) 09:00:00");
-        assertThat(messages.get(1)).startsWith("<b>뉴스 2/3</b>\n\n").contains("두 번째");
-        assertThat(messages.get(2)).startsWith("<b>뉴스 3/3</b>\n\n").contains("세 번째");
-    }
-
-    @Test
-    @DisplayName("한 건뿐이면 외로운 1/1을 붙이지 않는다")
-    void doesNotNumberASingleArticle() {
-        List<String> messages = NewsFormatter.formatAll(List.of(item("유일한 기사", "본문", true)));
-
-        assertThat(messages).hasSize(1);
-        assertThat(messages.get(0)).startsWith("<b>뉴스</b>\n\n").doesNotContain("1/1");
+        assertThat(messages.get(0)).contains("앞").doesNotContain("거대");
+        assertThat(messages.get(2)).contains("뒤").doesNotContain("거대");
     }
 
     @Test
     @DisplayName("수집 결과가 하나도 없으면 그 사실을 알린다")
     void tellsUserWhenDigestIsEmpty() {
-        assertThat(NewsFormatter.formatAll(List.of()))
+        assertThat(NewsFormatter.digest(List.of()))
                 .singleElement().asString().contains("가져올 수 있는 값이 없습니다");
     }
 

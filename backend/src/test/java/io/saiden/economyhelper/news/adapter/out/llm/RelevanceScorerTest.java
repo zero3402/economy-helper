@@ -6,16 +6,14 @@ import io.saiden.economyhelper.infrastructure.llm.GeminiApi;
 import io.saiden.economyhelper.news.domain.Article;
 import io.saiden.economyhelper.news.domain.NewsSource;
 import io.saiden.economyhelper.testsupport.TestProperties;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.cache.Cache;
-import org.springframework.cache.CacheManager;
-import org.springframework.cache.concurrent.ConcurrentMapCache;
-import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -33,7 +31,7 @@ class RelevanceScorerTest {
     private static final Instant NOW = Instant.parse("2026-08-12T00:00:00Z");
     private static final ObjectMapper MAPPER = JsonMapper.builder().build();
 
-    private final CacheManager caches = new ConcurrentMapCacheManager();
+    private final MemoryCache caches = new MemoryCache();
 
     private static Article article(int rank, String title) {
         return new Article(NewsSource.CNBC, title, "본문", "https://example.com/" + rank, NOW, rank);
@@ -97,7 +95,7 @@ class RelevanceScorerTest {
         Map<String, Double> scores = new RelevanceScorer(api, MAPPER, caches).scoreAll(CANDIDATES);
 
         assertThat(scores).hasSize(3).allSatisfy((link, score) -> assertThat(score).isEqualTo(1.0));
-        assertThat(cachedCount()).as("받은 진짜 점수 하나만 담는다 — 대체값은 담지 않는다").isEqualTo(1);
+        assertThat(caches.stored).as("받은 진짜 점수 하나만 담는다 — 대체값은 담지 않는다").hasSize(1);
     }
 
     @Test
@@ -114,7 +112,7 @@ class RelevanceScorerTest {
 
         // 임계값(0.4)을 넘겨 발송이 멈추지 않아야 한다
         assertThat(scores).hasSize(3).allSatisfy((link, score) -> assertThat(score).isEqualTo(1.0));
-        assertThat(cachedCount()).as("대체값은 담지 않는다 — 담으면 7일 동안 관련도 검사가 꺼진다").isZero();
+        assertThat(caches.stored).as("대체값은 담지 않는다 — 담으면 7일 동안 관련도 검사가 꺼진다").isEmpty();
     }
 
     @Test
@@ -175,32 +173,15 @@ class RelevanceScorerTest {
     }
 
     @Test
-    @DisplayName("캐시(Redis)가 죽어도 채점은 된다")
-    void scoresWithoutAWorkingCache() {
-        CacheManager broken = new ConcurrentMapCacheManager() {
-            @Override
-            protected Cache createConcurrentMapCache(String name) {
-                return new ConcurrentMapCache(name) {
-                    @Override
-                    protected Object lookup(Object key) {
-                        throw new IllegalStateException("Redis 끊김");
-                    }
+    @DisplayName("캐시는 한 번에 읽고 한 번에 쓴다 — 기사마다 다녀오면 후보 수만큼 Redis를 부른다")
+    void readsAndWritesTheCacheOnce() {
+        RecordingApi api = new RecordingApi("{\"scores\":{\"1\":0.95,\"2\":0.1,\"3\":0.8}}");
 
-                    @Override
-                    public void put(Object key, Object value) {
-                        throw new IllegalStateException("Redis 끊김");
-                    }
-                };
-            }
-        };
-        RecordingApi api = new RecordingApi("{\"scores\":{\"1\":0.9,\"2\":0.1,\"3\":0.8}}");
+        new RelevanceScorer(api, MAPPER, caches).scoreAll(CANDIDATES);
 
-        assertThat(new RelevanceScorer(api, MAPPER, broken).scoreAll(CANDIDATES))
-                .containsEntry("https://example.com/1", 0.1).hasSize(3);
-    }
-
-    private int cachedCount() {
-        return ((ConcurrentMapCache) caches.getCache(RelevanceScorer.CACHE)).getNativeCache().size();
+        assertThat(caches.reads).isEqualTo(1);
+        assertThat(caches.writes).isEqualTo(1);
+        assertThat(caches.stored).hasSize(3);
     }
 
     @Test
@@ -230,6 +211,31 @@ class RelevanceScorerTest {
 
         assertThat(new RelevanceScorer(api, MAPPER, caches).scoreAll(List.of())).isEmpty();
         assertThat(api.calls).hasValue(0);
+    }
+
+    /** Redis 대신 맵에 담고 왕복 횟수를 센다. 진짜 Redis는 {@link RelevanceCacheTest}가 본다. */
+    private static class MemoryCache extends RelevanceCache {
+        private final Map<String, Double> stored = new HashMap<>();
+        private int reads;
+        private int writes;
+
+        MemoryCache() {
+            super(null, TestProperties.builder().cacheTtl(TestProperties.everyTtl(Duration.ofDays(7))).build());
+        }
+
+        @Override
+        Map<String, Double> findAll(List<String> keys) {
+            reads++;
+            Map<String, Double> found = new HashMap<>(stored);
+            found.keySet().retainAll(keys);
+            return found;
+        }
+
+        @Override
+        void putAll(Map<String, Double> scores) {
+            writes++;
+            stored.putAll(scores);
+        }
     }
 
     /** 호출 횟수와 마지막 프롬프트를 기록한다. */

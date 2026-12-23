@@ -13,7 +13,6 @@ import io.saiden.economyhelper.fx.adapter.out.kexim.KeximFxClient;
 import io.saiden.economyhelper.fx.adapter.out.kis.KisFxClient;
 import io.saiden.economyhelper.news.adapter.out.feed.FeedFetcher;
 import io.saiden.economyhelper.news.adapter.out.hackernews.HackerNewsApi;
-import io.saiden.economyhelper.news.adapter.out.llm.RelevanceScorer;
 import io.saiden.economyhelper.news.domain.Article;
 import io.saiden.economyhelper.news.domain.NewsSource;
 import io.saiden.economyhelper.shared.domain.PercentChange;
@@ -516,12 +515,12 @@ class CacheConfigTest {
                 .flatMap(type -> cacheNamesOf(type).stream())
                 .collect(Collectors.toCollection(java.util.HashSet::new));
 
-        // ⚠️ 애너테이션이 없는 캐시는 위 훑기에 안 걸린다. 기사 번역·검색어 번역·관련도는 CacheManager로 직접
+        // ⚠️ 애너테이션이 없는 캐시는 위 훑기에 안 걸린다. 기사 번역·검색어 번역·관련도는 직접
         // 읽고 쓰는데(캐시 미스만 골라 묶어 물으려면 그래야 한다), 그렇다고 감시에서 빠지면
         // 등록 누락이 조용히 지나간다 — 이름을 직접 더해 그물을 유지한다
         declared.add(SpringTranslationCache.CACHE);
         declared.add(SpringSearchTermCache.CACHE);
-        declared.add(RelevanceScorer.CACHE);
+        declared.add(CacheNames.RELEVANCE);
 
         assertThat(configuredCacheNames())
                 .as("등록이 빠지면 Redis 기본값(JDK 직렬화·무기한)으로 떨어져 레코드를 담는 순간 "

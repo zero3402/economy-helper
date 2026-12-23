@@ -10,6 +10,7 @@ import io.saiden.economyhelper.fx.application.FxService;
 import io.saiden.economyhelper.fx.domain.FxRate;
 import io.saiden.economyhelper.fx.domain.FxSource;
 import io.saiden.economyhelper.news.application.NewsFacade;
+import io.saiden.economyhelper.news.domain.NewsCategory;
 import io.saiden.economyhelper.news.domain.NewsItem;
 import io.saiden.economyhelper.shared.domain.DailyBar;
 import io.saiden.economyhelper.shared.domain.Price;
@@ -459,7 +460,7 @@ class TelegramWebhookControllerTest {
     void usageAndUnknownRepliesFailQuietly(org.springframework.boot.test.system.CapturedOutput output) {
         RecordingTelegram rejecting = new RecordingTelegram() {
             @Override
-            public void send(String chatId, Integer topicId, Integer replyTo, String text, boolean preview) {
+            public void send(String chatId, Integer topicId, Integer replyTo, String text) {
                 throw new TelegramClient.TelegramRejected("텔레그램 sendMessage 거절: 400 message thread not found");
             }
         };
@@ -510,8 +511,8 @@ class TelegramWebhookControllerTest {
     }
 
     @Test
-    @DisplayName("/news는 기사마다 통을 쪼갠다 — 브리핑과 같은 규칙이라 검색 답도 카드가 제 기사에 붙는다")
-    void repliesWithOneMessagePerArticle() {
+    @DisplayName("/news 검색 답은 한 통에 묶여 그 명령에 답글로 간다")
+    void repliesWithOneMessageForASearch() {
         RecordingTelegram client = new RecordingTelegram();
         var controller = defaultController(
                 facade(List.of(item("첫 번째"), item("두 번째"), item("세 번째"))),
@@ -519,16 +520,10 @@ class TelegramWebhookControllerTest {
 
         controller.onUpdate(null, update(1, "/news 금리"));
 
-        assertThat(client.messages).hasSize(3);
-        assertThat(client.messages.get(0).text()).startsWith("<b>뉴스 1/3</b>")
-                .contains("첫 번째").doesNotContain("두 번째");
-        assertThat(client.messages.get(2).text()).startsWith("<b>뉴스 3/3</b>").contains("세 번째");
-        assertThat(client.messages).allSatisfy(sent -> assertThat(sent.preview())
-                .as("통마다 링크가 하나뿐이라 카드가 그 기사 것으로 확정된다")
-                .isTrue());
-        assertThat(client.messages).allSatisfy(sent -> assertThat(sent.replyTo())
-                .as("세 통 모두 같은 명령을 인용해야 한다 — 통이 쪼개질수록 답이 섞이기 쉽다")
-                .isEqualTo(MESSAGE_ID));
+        assertThat(client.messages).singleElement().satisfies(sent -> {
+            assertThat(sent.text()).startsWith("<b>뉴스</b>").contains("첫 번째", "두 번째", "세 번째");
+            assertThat(sent.replyTo()).isEqualTo(MESSAGE_ID);
+        });
     }
 
     @Test
@@ -538,18 +533,20 @@ class TelegramWebhookControllerTest {
         RecordingTelegram client = new RecordingTelegram();
         var controller = defaultController(
                 ServiceStubs.news(List.of(item("검색 결과")),
-                        List.of(item("코인 1"), item("코인 2"), item("경제 1"))),
+                        List.of(coin("코인 1"), item("경제 1"), coin("코인 2"))),
                 crypto(Optional.empty()), fx(Optional.empty()), stock(Optional.empty()), client);
 
         controller.onUpdate(null, update(1, "/news"));
 
-        assertThat(client.messages).hasSize(3);
-        assertThat(client.messages.get(0).text()).startsWith("<b>뉴스 1/3</b>").contains("코인 1");
-        assertThat(client.messages.get(2).text()).contains("경제 1");
+        assertThat(client.messages).hasSize(2);
+        assertThat(client.messages.get(0).text()).startsWith("<b>뉴스 · 코인</b>").contains("코인 1", "코인 2");
+        assertThat(client.messages.get(1).text()).startsWith("<b>뉴스 · 경제</b>").contains("경제 1");
+        assertThat(client.messages).allSatisfy(sent -> assertThat(sent.replyTo())
+                .as("통마다 같은 명령을 인용해야 여럿이 물어도 답이 섞이지 않는다")
+                .isEqualTo(MESSAGE_ID));
         assertThat(client.messages).allSatisfy(sent -> assertThat(sent.text())
                 .as("검색을 부르면 안 된다")
                 .doesNotContain("검색 결과"));
-        assertThat(client.messages).allSatisfy(sent -> assertThat(sent.preview()).isTrue());
     }
 
     @Test
@@ -869,21 +866,16 @@ class TelegramWebhookControllerTest {
     }
 
     @Test
-    @DisplayName("여러 통 중 하나가 실패해도 나머지는 나간다 — 예전에는 2번에서 끊기면 3번이 사라졌다")
+    @DisplayName("여러 통 중 하나가 실패해도 나머지는 나간다")
     void keepsSendingTheRestWhenOnePartFails() {
-        RecordingTelegram client = new RecordingTelegram("2/3");
+        RecordingTelegram client = new RecordingTelegram("뉴스 · 코인");
 
-        defaultController(facade(List.of(news("첫째"), news("둘째"), news("셋째"))),
+        defaultController(ServiceStubs.news(List.of(), List.of(coin("코인 1"), item("경제 1"))),
                 crypto(Optional.empty()), fx(Optional.empty()), stock(Optional.empty()), client)
-                .onUpdate(null, update(1, "/news 금리"));
+                .onUpdate(null, update(1, "/news"));
 
-        assertThat(client.messages).as("1번과 3번은 나가야 한다").hasSize(2);
-        assertThat(client.messages.get(1).text()).contains("3/3");
-    }
-
-    private static NewsItem news(String title) {
-        return new NewsItem("CNBC", title, "본문.", "https://example.com/" + title,
-                java.time.Instant.parse("2026-08-11T00:00:00Z"), true);
+        assertThat(client.messages).singleElement()
+                .satisfies(sent -> assertThat(sent.text()).contains("경제 1"));
     }
 
     /** secret·허용 채팅을 설정하지 않은 컨트롤러. 나머지 테스트는 라우팅만 보므로 이쪽을 쓴다. */
@@ -953,8 +945,12 @@ class TelegramWebhookControllerTest {
         return new Update(null, new Message(new Chat(chatId), text, MESSAGE_ID, topicId));
     }
 
+    private static NewsItem coin(String title) {
+        return new NewsItem(NewsCategory.CRYPTO, "Decrypt", title, "본문", "https://example.com/c", NOW, true);
+    }
+
     private static NewsItem item(String title) {
-        return new NewsItem("CNBC", title, "본문", "https://example.com/a", NOW, true);
+        return new NewsItem(NewsCategory.ECONOMY, "CNBC", title, "본문", "https://example.com/a", NOW, true);
     }
 
 
