@@ -78,6 +78,10 @@ final class StockLookup {
      * <p>⚠️ 한글이 든 이름만 상장과 견준다. 영문 상장명은 미국 티커와 겹칠 수 있다.
      */
     private Optional<Answer> byKnownName() {
+        if (key.contains("etf")) {
+            // forms는 etf도 군더더기로 뗀다 — 「코스피 etf」가 지수로 나가지 않게 LLM이 ETF를 고른다
+            return Optional.empty();
+        }
         Optional<Answer> index = byIndexName();
         List<String> korean = forms.stream().filter(QueryNormalizer::hasHangul).toList();
         if (index.isPresent() || korean.isEmpty()) {

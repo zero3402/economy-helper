@@ -723,6 +723,22 @@ class StockServiceTest {
     }
 
     @Test
+    @DisplayName("「코스피 etf」는 지수가 아니다 — etf는 뗄 군더더기가 아니라 LLM이 ETF를 고를 단서다")
+    void leavesAnEtfQueryToTheLlm() {
+        StockQuote kospi = new StockQuote("코스피", new Price(new BigDecimal("6869.83")), null,
+                StockQuote.Money.NONE, StockQuote.Market.DOMESTIC, StockSource.KIS, AT, true);
+        FakeDomestic kis = new FakeDomestic(StockSource.KIS,
+                Map.of("226490", krStock("KODEX 코스피", "40000", StockSource.KIS)), Map.of("코스피", kospi));
+        StockService service = service(List.of(kis), List.of(),
+                resolver(new ResolvedStock("KR", "STOCK", "226490", "KODEX 코스피")), new RecordingNames(Map.of()),
+                listings(KODEX_KOSPI));
+
+        for (String typed : List.of("코스피 etf", "코스피 ETF 주가")) {
+            assertThat(service.answer(typed).map(Answer::quote).orElseThrow().name()).as(typed).isEqualTo("KODEX 코스피");
+        }
+    }
+
+    @Test
     @DisplayName("이름이 딱 맞는 지수의 시세가 장애면 「잠시 후 다시」다 — 부분일치로 내려가 KODEX 코스피 ETF가 나가면 틀린 값이다")
     void neverFallsToAPartialMatchWhenTheExactIndexIsDown() {
         DomesticStockClient kis = new DomesticStockClient() {
