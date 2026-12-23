@@ -63,7 +63,9 @@ public final class StockFormatter {
     }
 
     public static String notFound(String query) {
-        return MessageLayout.notFound(Command.STOCK, query, "종목");
+        return MessageLayout.notFound(Command.STOCK, query, "종목",
+                "종목명·종목코드·티커로 입력해 주세요.",
+                "예) /stock 삼성전자 · /stock 005930 · /stock AAPL");
     }
 
     /**

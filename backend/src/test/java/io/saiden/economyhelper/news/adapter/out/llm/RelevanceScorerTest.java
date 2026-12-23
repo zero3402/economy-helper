@@ -94,7 +94,9 @@ class RelevanceScorerTest {
 
         Map<String, Double> scores = new RelevanceScorer(api, MAPPER, caches).scoreAll(CANDIDATES);
 
-        assertThat(scores).hasSize(3).allSatisfy((link, score) -> assertThat(score).isEqualTo(1.0));
+        assertThat(scores).as("받은 점수는 그대로 두고 모르는 기사만 통과시킨다").containsOnly(
+                Map.entry("https://example.com/0", 0.9), Map.entry("https://example.com/1", 1.0),
+                Map.entry("https://example.com/2", 1.0));
         assertThat(caches.stored).as("받은 진짜 점수 하나만 담는다 — 대체값은 담지 않는다").hasSize(1);
     }
 
@@ -142,6 +144,17 @@ class RelevanceScorerTest {
 
         assertThat(new RelevanceScorer(new RecordingApi("고장"), MAPPER, caches).scoreAll(CANDIDATES))
                 .containsOnly(Map.entry("https://example.com/0", 0.95), Map.entry("https://example.com/1", 0.1));
+    }
+
+    @Test
+    @DisplayName("Gemini가 죽어 통과시킬 때도 무관하다고 채점된 기사는 살아나지 않는다")
+    void keepsAKnownLowScoreWhenPassingTheRest() {
+        new RelevanceScorer(new RecordingApi("{\"scores\":{\"1\":0.1}}"), MAPPER, caches)
+                .scoreAll(CANDIDATES.subList(0, 1));
+
+        assertThat(new RelevanceScorer(new RecordingApi("고장"), MAPPER, caches).scoreAll(CANDIDATES))
+                .containsEntry("https://example.com/0", 0.1)
+                .containsEntry("https://example.com/2", 1.0);
     }
 
     @Test

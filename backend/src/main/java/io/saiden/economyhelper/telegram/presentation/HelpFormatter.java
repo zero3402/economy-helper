@@ -30,6 +30,10 @@ public final class HelpFormatter {
      * 컴파일이 깨진다</b> — 문구를 빠뜨려 조용히 틀린 안내가 나가는 일을 컴파일러가 막는다.
      */
     public static String usage(Command command) {
+        if (command == Command.WEATHER) {
+            // 날짜만 적었을 때와 같은 안내다 — 「검색어」로는 지역을 적으라는 말인지 알 수 없다
+            return WeatherFormatter.needsPlace();
+        }
         String hint = switch (command.argument()) {
             case REQUIRED -> "검색어를 함께 입력해 주세요.";
             case OPTIONAL -> "검색어는 있어도 되고 없어도 됩니다.";

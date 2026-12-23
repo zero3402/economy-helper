@@ -552,6 +552,10 @@ Financial Modeling Prep
 
 '없는종목 &lt;b&gt;'에 해당하는 종목을 찾지 못했습니다.
 
+종목명·종목코드·티커로 입력해 주세요.
+
+예) /stock 삼성전자 · /stock 005930 · /stock AAPL
+
 === crypto/full ===
 <b>코인</b>
 
@@ -1163,9 +1167,9 @@ AccuWeather
 === usage/weather ===
 <b>날씨</b>
 
-검색어를 함께 입력해 주세요.
+어느 지역인지 함께 적어 주세요.
 
-예) /weather 내일 성남
+예) /weather 서울 · /weather 내일 성남 · /weather 일주일치 파리
 
 === usage/help ===
 <b>사용할 수 있는 명령</b>

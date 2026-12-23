@@ -35,7 +35,7 @@ import tools.jackson.databind.ObjectMapper;
  * 호출자가 <b>로컬 점수로 후보를 좁혀</b> 넘기고, 여기서 <b>한 번에 묶어</b> 묻는다 —
  * 브리핑은 전 매체의 후보를 모아 한 번, 검색은 검색어 하나에 한 번이다.
  *
- * <p><b>실패하면 전부 통과시킨다</b>({@link #passAll}). 그날은 무관한 기사가 섞일 수 있지만
+ * <p><b>실패하면 모르는 기사를 통과시킨다</b>({@link #passUnknown}). 그날은 무관한 기사가 섞일 수 있지만
  * (AP 피드는 경제 전용이 아니다) 브리핑이 통째로 비는 것보다 낫다.
  */
 @Component
@@ -133,7 +133,7 @@ public class RelevanceScorer implements RelevanceJudge {
      * <p>묶음째 캐시하던 때는 기사 하나만 새로 떠도 후보 전체를 다시 물었다. 호출 횟수는 그때와 같이 최대
      * 한 번이고, 전부 캐시에 있으면 0번이다.
      *
-     * <p>끝내 점수를 모르는 기사는 뺀다. 다만 아는 것이 절반도 안 되면 고장으로 보고 전부 통과시킨다 —
+     * <p>끝내 점수를 모르는 기사는 뺀다. 다만 아는 것이 절반도 안 되면 고장으로 보고 모르는 기사를 통과시킨다 —
      * 그대로 믿으면 브리핑이 거의 빈다.
      */
     private Map<String, Double> score(List<Article> candidates, String keyPrefix,
@@ -172,9 +172,9 @@ public class RelevanceScorer implements RelevanceJudge {
         }
 
         if (known.size() * 2 < candidates.size()) {
-            log.error("[relevance] {} 후보 {}건 중 {}건만 점수가 있습니다 — 전부 통과시킵니다",
+            log.error("[relevance] {} 후보 {}건 중 {}건만 점수가 있습니다 — 모르는 기사는 통과시킵니다",
                     what, candidates.size(), known.size());
-            return passAll(candidates);
+            return passUnknown(candidates, known);
         }
         if (known.size() < candidates.size()) {
             log.warn("[relevance] {} 후보 {}건 중 {}건만 점수가 있습니다 — 나머지는 뺍니다",
@@ -206,16 +206,18 @@ public class RelevanceScorer implements RelevanceJudge {
     }
 
     /**
-     * 폴백 — <b>전부 통과시킨다.</b> 담지 않는다 — 담으면 일시 실패가 7일 남는다.
+     * 폴백 — <b>점수를 모르는 기사를 전부 통과시킨다.</b> 이미 아는 점수는 그대로다 — 무관하다고 채점된 기사가
+     * 살아나면 안 된다. 담지 않는다 — 담으면 일시 실패가 7일 남는다.
      *
      * <p>키워드 사전으로 내려가지 않는다. 낱말로는 주제를 가릴 수 없다(클래스 주석). 대가로
      * 경제 전용이 아닌 AP 피드의 무관한 기사가 섞일 수 있다(2026-12-22 실측, ADR-0015).
      */
-    private static Map<String, Double> passAll(List<Article> candidates) {
+    private static Map<String, Double> passUnknown(List<Article> candidates, Map<String, Double> known) {
         Map<String, Double> byLink = new HashMap<>();
         for (Article article : candidates) {
             byLink.put(article.link(), 1.0);
         }
+        byLink.putAll(known);
         return byLink;
     }
 
