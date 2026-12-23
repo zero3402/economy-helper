@@ -72,6 +72,21 @@ class UpbitMarketIndexTest {
     }
 
     @Test
+    @DisplayName("영문 ripple도 XRP를 후보로 올린다 — 업비트 영문명은 XRP뿐이라 Ripple USD만 걸려 스테이블코인이 나갔다")
+    void readsRippleAsXrp() {
+        assertThat(found("ripple")).contains("KRW-XRP", "KRW-RLUSD");
+        assertThat(found("Ripple USD")).as("그 코인을 짚은 것은 그대로다").containsExactly("KRW-RLUSD");
+    }
+
+    @Test
+    @DisplayName("거래쌍으로 쳐도 그 코인이다 — 못 알아들으면 LLM을 한 번 더 기다린다")
+    void readsTradingPairs() {
+        for (String query : List.of("KRW-BTC", "BTC/KRW", "btcusdt", "BTC-USDT", "btckrw")) {
+            assertThat(found(query)).as("입력 '%s'", query).containsExactly("KRW-BTC");
+        }
+    }
+
+    @Test
     @DisplayName("티커 모양 검색어는 부분일치로 받지 않는다 — 업비트에 없는 「ai」가 영문명에 ai가 든 코인이 되지 않게")
     void neverMatchesATickerShapedQueryPartially() {
         // ether.fi의 영문명이 'ether'를 품지만 'eth'는 이더리움 심볼과 정확히 맞는다 — 그쪽은 그대로다

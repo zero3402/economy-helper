@@ -26,11 +26,14 @@ public record UpbitMarket(String market, String koreanName,
                 QueryNormalizer.normalize(englishName));
     }
 
-    /** 심볼·한글명·영문명 중 하나라도 정확히 같은가. */
+    /** 심볼·한글명·영문명·거래쌍({@code KRW-BTC}·{@code BTC/USDT}) 중 하나라도 정확히 같은가. */
     public boolean matchesExactly(String normalizedQuery) {
         return symbol.equals(normalizedQuery)
                 || normalizedKorean.equals(normalizedQuery)
-                || normalizedEnglish.equals(normalizedQuery);
+                || normalizedEnglish.equals(normalizedQuery)
+                || normalizedQuery.equals("krw" + symbol)
+                || normalizedQuery.equals(symbol + "krw")
+                || normalizedQuery.equals(symbol + "usdt");
     }
 
     public boolean startsWith(String normalizedQuery) {

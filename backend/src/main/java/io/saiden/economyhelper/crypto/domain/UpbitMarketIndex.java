@@ -44,7 +44,9 @@ public final class UpbitMarketIndex {
      * @return 후보. 없으면 빈 목록
      */
     public static List<UpbitMarket> candidates(List<String> queryForms, List<UpbitMarket> markets) {
-        for (String query : queryForms) {
+        for (String form : queryForms) {
+            // 업비트의 XRP 영문명은 「XRP」뿐이라 ripple은 스테이블코인 Ripple USD에만 걸린다(2026-12-23 확인)
+            String query = form.equals("ripple") ? "리플" : form;
             if (query.isEmpty()) {
                 continue;
             }
