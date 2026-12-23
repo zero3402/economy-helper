@@ -50,11 +50,15 @@ final class StockLookup {
         this.forms = forms;
     }
 
-    /** 해석 → 미국·지수·국내 순으로 갈라 찾는다. 다 빈손이고 장애가 있었으면 {@link Unavailable}을 던진다. */
+    /** 딱 맞는 이름 → 해석 → 미국·지수·국내 순으로 찾는다. 다 빈손이고 장애가 있었으면 {@link Unavailable}을 던진다. */
     Optional<Answer> run() {
+        Optional<Answer> known = byKnownName();
+        if (known.isPresent()) {
+            return known;
+        }
         Optional<ResolvedStock> resolved = resolve();
-        // 해석기가 죽었으면 그 사실이 첫 장애로 남는다 — 원문으로도 못 찾으면 「잠시 후 다시」다
-        boolean resolverDown = outages.any();
+        // 해석기가 죽었거나 딱 맞는 이름의 시세가 장애였다 — 부분일치는 다른 종목일 수 있어 받지 않는다
+        boolean exactOnly = outages.any();
 
         if (resolved.filter(ResolvedStock::isUs).isPresent()) {
             return usOrFallback(resolved.get());
@@ -62,10 +66,32 @@ final class StockLookup {
         if (resolved.filter(ResolvedStock::isIndex).isPresent()) {
             return indexOrFallback(resolved.get());
         }
-        Optional<Answer> found = search(resolved, resolverDown);
+        Optional<Answer> found = search(resolved, exactOnly);
         // ⚠️ 국내 이름 검색까지 다 빈손이다. 원문이 미국 티커 모양이면 한 번 더 —
         //    LLM이 죽거나 거절해도 사용자가 친 글자로 찾을 수 있어야 한다
         return outages.settle(found.isPresent() ? found : outages.attempt(() -> usByTicker(null)));
+    }
+
+    /**
+     * 지수나 국내 상장의 이름을 <b>그대로</b> 쳤으면 LLM을 기다리지 않는다 — 메모리의 색인이 이미 답을 안다.
+     *
+     * <p>⚠️ 한글이 든 이름만 상장과 견준다. 영문 상장명은 미국 티커와 겹칠 수 있다.
+     */
+    private Optional<Answer> byKnownName() {
+        Optional<Answer> index = byIndexName();
+        List<String> korean = forms.stream().filter(QueryNormalizer::hasHangul).toList();
+        if (index.isPresent() || korean.isEmpty()) {
+            return index;
+        }
+        return outages.attempt(() -> byExactListing(korean.getFirst(), korean));
+    }
+
+    /** 원문이 설정에 박힌 국내 지수 이름일 때. */
+    private Optional<Answer> byIndexName() {
+        return forms.stream()
+                .filter(service::knowsIndex)
+                .findFirst()
+                .flatMap(form -> outages.attempt(() -> service.indexAnswer(form)));
     }
 
     /** 해석이 미국 종목일 때 — 그 티커로 묻고, 빈손이면 원문 티커 → 이름이 딱 맞는 국내 상장 순으로 내려간다. */
@@ -181,7 +207,7 @@ final class StockLookup {
      * Gemini가 죽었다고 {@code /stock} 전체가 멈추면 안 된다. {@code 타임나스닥100}은 LLM 없이는
      * 빈손이다({@code 타임} ≠ {@code TIME}) — 그 소리를 맞추는 것이 LLM의 몫이다.
      *
-     * <p>⚠️ <b>해석기가 죽었으면({@code exactOnly}) 원문은 이름이 딱 맞을 때만 받는다.</b> 부분일치는 시총
+     * <p>⚠️ <b>해석기가 죽었거나 딱 맞는 이름의 시세가 장애면({@code exactOnly}) 원문은 이름이 딱 맞을 때만 받는다.</b> 부분일치는 시총
      * 1위를 집어 오는데, LLM 없이는 그것이 물은 종목인지 가릴 길이 없다 — 「애플」이 {@code PLUS 애플채권혼합}
      * ETF로 나갔다(실물 감사 2026-10-14, Gemini 타임아웃 중). 틀린 값보다 「잠시 후 다시」가 낫다.
      * 해석기가 살아서 「특정하지 못했다」고 한 것은 다르다 — 그때는 지금까지처럼 부분일치도 받는다.
@@ -230,18 +256,15 @@ final class StockLookup {
         return Optional.empty();
     }
 
-    /** 원문으로 찾는다 — 해석기가 죽었으면({@code exactOnly}) 이름이 딱 맞는 것만 받는다. */
+    /** 원문으로 찾는다 — 장애를 만났으면({@code exactOnly}) 이름이 딱 맞는 것만 받는다. */
     private Optional<Answer> byRawQuery(boolean exactOnly) {
         // ⚠️ 설정에 박힌 지수 이름이면 지수다 — 색인 부분일치로 가면 「코스피」가 「KODEX 코스피」 ETF가 된다
-        Optional<Answer> asIndex = forms.stream()
-                .filter(service::knowsIndex)
-                .findFirst()
-                .flatMap(form -> outages.attempt(() -> service.indexAnswer(form)));
+        Optional<Answer> asIndex = byIndexName();
         if (asIndex.isPresent()) {
             return asIndex;
         }
         if (exactOnly) {
-            // 해석기가 죽었다 — 색인도 공공데이터포털도 이름이 딱 맞는 것만 받는다
+            // 장애를 만났다 — 색인도 공공데이터포털도 이름이 딱 맞는 것만 받는다
             return outages.attempt(() -> byExactListing(query.strip(), forms))
                     .or(() -> outages.attempt(() -> byNames(true)));
         }

@@ -686,6 +686,73 @@ class StockServiceTest {
     }
 
     @Test
+    @DisplayName("상장 이름이나 지수 이름을 그대로 치면 LLM을 기다리지 않는다 — 색인이 이미 답을 안다")
+    void answersAnExactNameWithoutTheLlm() {
+        StockQuote kospi = new StockQuote("코스피", new Price(new BigDecimal("6869.83")), null,
+                StockQuote.Money.NONE, StockQuote.Market.DOMESTIC, StockSource.KIS, AT, true);
+        FakeDomestic kis = new FakeDomestic(StockSource.KIS,
+                Map.of("005930", krStock("삼성전자", "268500", StockSource.KIS)), Map.of("코스피", kospi));
+        StockService service = service(List.of(kis), List.of(), untouchableResolver(), new RecordingNames(Map.of()),
+                listings(SAMSUNG, KODEX_KOSPI));
+
+        for (String typed : List.of("삼성전자", "삼성전자 주가", " 삼성 전자 ")) {
+            Answer answer = service.answer(typed).orElseThrow();
+            assertThat(answer.quote().name()).as(typed).isEqualTo("삼성전자");
+            assertThat(answer.series()).as("차트도 붙는다").isEqualTo(Series.domesticStock("005930"));
+        }
+        assertThat(service.answer("코스피").map(Answer::quote).orElseThrow().name()).isEqualTo("코스피");
+    }
+
+    @Test
+    @DisplayName("이름이 딱 맞지 않거나 영문이면 LLM에게 묻는다 — 부분일치는 「애플」을 PLUS 애플채권혼합으로 만든다")
+    void stillAsksTheLlmUnlessAKoreanNameMatchesExactly() {
+        Listing bond = new Listing("447770", "PLUS 애플채권혼합", "EF", 1000);
+        Listing english = new Listing("035420", "PATH", "ST", 5000);
+        FakeDomestic kis = domestic(StockSource.KIS, Map.of(
+                "447770", krStock("PLUS 애플채권혼합", "12000", StockSource.KIS),
+                "035420", krStock("PATH", "230000", StockSource.KIS)));
+        FakeUs fmp = us(StockSource.FMP, Map.of("AAPL", usQuote("애플", StockSource.FMP),
+                "PATH", usQuote("유아이패스", StockSource.FMP)));
+
+        assertThat(service(List.of(kis), List.of(fmp), resolver(new ResolvedStock("US", "STOCK", "AAPL", "애플")),
+                new RecordingNames(Map.of()), listings(bond, english))
+                .answer("애플").map(Answer::quote).orElseThrow().name()).isEqualTo("애플");
+        assertThat(service(List.of(kis), List.of(fmp), resolver(new ResolvedStock("US", "STOCK", "PATH", "유아이패스")),
+                new RecordingNames(Map.of()), listings(bond, english))
+                .answer("path").map(Answer::quote).orElseThrow().name()).isEqualTo("유아이패스");
+    }
+
+    @Test
+    @DisplayName("이름이 딱 맞는 지수의 시세가 장애면 「잠시 후 다시」다 — 부분일치로 내려가 KODEX 코스피 ETF가 나가면 틀린 값이다")
+    void neverFallsToAPartialMatchWhenTheExactIndexIsDown() {
+        DomesticStockClient kis = new DomesticStockClient() {
+            @Override
+            public StockSource source() {
+                return StockSource.KIS;
+            }
+
+            @Override
+            public StockQuote stock(String code) {
+                return krStock("KODEX 코스피", "40000", StockSource.KIS);
+            }
+
+            @Override
+            public StockQuote index(Index index) {
+                throw new IllegalStateException("연결 거부");
+            }
+
+            @Override
+            public boolean knowsIndex(String name) {
+                return name.equals("코스피");
+            }
+        };
+        StockService service = service(List.of(kis), List.of(), resolver(null), new RecordingNames(Map.of()),
+                listings(KODEX_KOSPI));
+
+        assertThatThrownBy(() -> service.answer("코스피")).isInstanceOf(Unavailable.class);
+    }
+
+    @Test
     @DisplayName("코드가 일반 종목을 가리키면 이름의 부분일치가 코드를 이기지 못한다 — 「포스코」가 포스코퓨처엠이 되던 것")
     void keepsTheCodeWhenTheNameOnlyMatchesASibling() {
         FakeDomestic kis = domestic(StockSource.KIS, Map.of(
@@ -991,6 +1058,16 @@ class StockServiceTest {
             asked.add(name);
             return Optional.ofNullable(answers.get(name));
         }
+    }
+
+    /** 부르면 실패하는 해석기 — 색인이 아는 이름에 Gemini를 기다리지 않는지 본다. */
+    private static StockResolver untouchableResolver() {
+        return new StockResolver(null, null) {
+            @Override
+            public Optional<ResolvedStock> resolve(String normalizedQuery) {
+                throw new AssertionError("LLM을 불렀다: " + normalizedQuery);
+            }
+        };
     }
 
     /** LLM 대신 정해진 답을 준다. 프롬프트 품질은 실물 스모크에서 본다. */
